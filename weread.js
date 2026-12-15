@@ -1,0 +1,163 @@
+import provider from './weread-provider.js';
+import {candidates,dayCN,duration,project,syncDue} from './weread-core.js';
+
+const empty=()=>({books:[],decisions:[],enabled:false});
+const account=()=>cloudSession?.user?.id||'';
+const now=()=>Math.floor(Date.now()/1000);
+let owner='',state=empty(),busy=false,message='',generation=0,pendingOpen=false;
+const connected=()=>!!(provider&&owner&&owner===account()&&state.connected);
+function model(){
+ const {books,decisions}=connected()?state:empty();
+ return project(db.entries,books,decisions);
+}
+const button=(a,label,disabled=false)=>`<button type="button" data-wr="${a}" ${disabled?'disabled':''}>${label}</button>`;
+const stamp=s=>s?dayCN(s):'—';
+const synced=s=>s?stamp(s)+' '+new Date((s+28800)*1000).toISOString().slice(11,16):'—';
+const reader=b=>b.reader||b.deep?`<a rel="noreferrer noopener" target="_blank" href="${esc(b.reader||b.deep)}">${b.reader?'打开阅读':'查看详情'} ↗</a>`:'';
+function progress(b){
+ return `<div class="wr-progress"><em>${b.progress}<span>%</span></em>
+ <progress max="100" value="${b.progress}" aria-label="阅读进度"></progress>
+ <div>${esc(b.chapter)||'章节未提供'} · ${duration(b.duration)}</div>
+ <small>Last read　${stamp(b.last)}　 /　 Synced　${synced(b.synced)}</small></div>`;
+}
+function current(entries,m){
+ const active=entries.filter(e=>{
+  const b=m.linked.get(e.id);
+  return b?b.progress>0&&b.progress<100:e.cat==='books'&&e.status==='进行中';
+ }).sort((a,b)=>(m.linked.get(b.id)?.last||0)-(m.linked.get(a.id)?.last||0)||b.date.localeCompare(a.date));
+ const result=active.map(e=>{
+  const b=m.linked.get(e.id);
+  const art=e.cover?e:{...e,cover:b?.cover||'',manual:!!b};
+  return `<article class="wr-work">
+    <button class="wr-art" data-wr="open" data-entry="${esc(e.id)}" aria-label="${esc(e.title)}">${bookImage(art)}</button>
+    <div><button data-wr="open" data-entry="${esc(e.id)}" class="wr-title">${esc(e.title)}</button>
+    <div class="wr-author">${esc(e.creator)}</div>
+    ${b?progress(b)+reader(b):`<p class="wr-unsynced">In progress</p><small>Recorded　${esc(e.date)}</small>`}
+    </div></article>`;
+ }).join('');
+ return `<header><h3>Currently Reading</h3><small>01 / ${active.length} in progress</small></header>
+ ${result?`<div class="wr-works">${result}</div>`:`<p class="wr-empty">将书籍标为「进行中」，就会出现在这里。</p>`}
+ ${!connected()?`<div class="wr-foot">${button('settings','WeRead · Integrations →')}</div>`:''}`;
+}
+function pending(m){
+ const books=m.pending;
+ if(!connected())return '';
+ return `<details class="wr-pending"><summary>From WeRead · Pending imports (${books.length})</summary>
+ ${books.map(b=>{
+  const matches=candidates(b,db.entries);
+  return `<article data-book="${esc(b.bookId)}"><div><b>${esc(b.title)}</b>　${esc(b.creator)}
+  <div>${esc([b.publisher,b.translator,b.isbn].filter(Boolean).join(' · '))}</div>
+  <small>${b.progress===null?'等待下一批进度':b.progress+'%'} · ${matches.length?'有 '+matches.length+' 条可能匹配的档案':'待确认'}</small></div>
+  <div>${button('add','Add to Archive',busy||b.progress===null)} ${button('link','Link existing',busy||b.progress===null)} ${button('ignore','Ignore',busy)}</div></article>`;
+ }).join('')||'<p>暂无待导入书籍。</p>'}
+ ${m.ignored.map(b=>`<article data-book="${esc(b.bookId)}">${esc(b.title)} ${button('restore','Restore',busy)}</article>`).join('')}
+ </details>`;
+}
+function paint(){
+ const settings=$('#wrSettings'),room=$('#wrRoom');
+ if(settings){
+  const live=connected();
+  settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?state.enabled?'Connected':'Paused':'Not connected'}</small></header>
+   <p>${live?'仅同步阅读进度与书目信息。不会同步私人笔记或发送给 DeepSeek。':'微信读书 · 尚未开放连接。现有在读书籍仍可在 Reading Room 查看。'}</p>
+   <div class="wr-foot"><small>Last sync　${synced(state.synced)}</small>
+    ${live?button('sync',busy?'Syncing…':'Sync now',busy||!state.enabled)+button('toggle',state.enabled?'Pause sync':'Resume sync',busy)+button('disconnect','Disconnect',busy):button('room','Reading Room →')}</div>
+   <div role="status">${esc(message)}</div>`;
+ }
+ if(room){
+  const m=model();
+  pendingOpen=room.querySelector('details')?.open??pendingOpen;
+  room.innerHTML=current(m.archive,m)+pending(m)+'<div role="status">'+esc(message)+'</div><header><h3>The Collection</h3><small>02 / Books</small></header>';
+  if(pendingOpen&&room.querySelector('details'))room.querySelector('details').open=true;
+ }
+}
+async function run(action,args={}){
+ if(!provider||busy||!owner||owner!==account())return;
+ if(action==='sync'&&!syncDue(state,now(),args.manual)){
+  message='同步暂不可用，请稍后再试。';paint();return;
+ }
+ const token=++generation;
+ busy=true;message='';paint();
+ try{
+  const next=await provider(action,args,owner);
+  if(token!==generation||owner!==account())return;
+  if(!next||next.owner!==owner||!Array.isArray(next.books)||!Array.isArray(next.decisions))throw Error();
+  state=next;
+ }catch{
+  if(token!==generation)return;
+  if(action==='sync')state={...state,attempt:now()};
+  message='操作未完成，已保留上次成功的数据。';
+ }finally{
+  if(token===generation){busy=false;paint()}
+ }
+ if(token!==generation||owner!==account())return;
+ if(!message&&['books','index','issues','calendar'].includes(view)&&!$('#modal').open){
+  const y=scrollY;render();window.scrollTo(0,y);
+ }
+ if(action==='load'&&connected()&&syncDue(state,now()))void run('sync');
+}
+function mount(){
+ if(owner!==account()){
+  generation++;pendingOpen=false;owner=account();state=empty();busy=false;message='';
+  if($('#modal .wr'))closeModal();
+  if(owner&&provider)void run('load');
+ }
+ paint();
+}
+function choose(b,action){
+ const m=model();
+ const existing=db.entries.filter(e=>e.cat==='books'&&!m.linked.has(e.id));
+ const matches=candidates(b,existing);
+ const list=[...matches,...existing.filter(e=>!matches.includes(e))];
+ const options=list.map((e,i)=>`<option value="${i}">${matches.includes(e)?'★ ':''}${esc([e.title,e.creator,e.publisher,e.year,e.isbn,e.date].filter(Boolean).join(' / '))}</option>`).join('');
+ show(`<section class="wr" data-book="${esc(b.bookId)}"><small>From WeRead</small><h2>${esc(b.title)}</h2>
+  <p>${esc([b.creator,b.publisher,b.translator,b.isbn].filter(Boolean).join(' / '))}</p>
+  ${progress(b)}
+  ${action==='link'?`<label>选择已有档案<select id="wrExisting"><option value="">请选择书籍</option>${options}</select></label><p>只关联进度，保留原有日期、评分、笔记与封面。</p>`:
+  `<label>记录日期<input type="date" id="wrDate" value="${b.finish}"></label>
+   <p>${b.finish?'已预填微信读书的读完日期。':'请指定记录日期，不会用同步日期作为读完日期。'}</p>
+   ${matches.length?'<p>发现可能的重复作品，请先核对版本。</p>':''}`}
+  ${button('confirm',action==='link'?'Confirm link':'Confirm import')} ${button('cancel','Cancel')}</section>`);
+ $('#modal [data-wr=confirm]').onclick=()=>{
+  if(!connected()||!model().pending.some(x=>x.bookId===b.bookId))return;
+  const decision={bookId:b.bookId,action};
+  if(action==='link'){
+   if(!$('#wrExisting').value)return;
+   decision.entryId=list[Number($('#wrExisting').value)].id;
+  }else{
+   const date=$('#wrDate').value;
+   if(!date){$('#wrDate').focus();return}
+   if(matches.length&&!confirm('已有相似档案，仍要作为新版本导入吗？'))return;
+   decision.date=date;decision.entryId='wr-'+crypto.randomUUID();
+  }
+  closeModal();void run('decide',decision);
+ };
+}
+function detailBlock(id){
+ const b=model().linked.get(id);
+ if(!b)return '';
+ return `<section class="wr" data-book="${esc(b.bookId)}"><small>WeRead</small>
+ ${progress(b)}${b.finish?`<p>Finished · ${b.finish}</p>`:''}${reader(b)}
+ ${button('unlink','Remove link')}</section>`;
+}
+document.addEventListener('click',event=>{
+ const el=event.target.closest('[data-wr]');
+ if(!el||el.disabled)return;
+ const a=el.dataset.wr;
+ if(a==='settings'){go('settings');$('#wrSettings').scrollIntoView();return}
+ if(a==='room')return go('books');
+ if(a==='open')return detail(el.dataset.entry);
+ if(a==='cancel')return closeModal();
+ if(!connected()||busy)return;
+ if(a==='sync')return void run('sync',{manual:true});
+ if(a==='toggle')return void run('toggle',{enabled:!state.enabled});
+ if(a==='disconnect'&&confirm('断开并清除微信读书缓存与关联？原有私人档案会保留。'))return void run('disconnect');
+ const bookId=el.closest('[data-book]')?.dataset.book;
+ const b=state.books.find(x=>x.bookId===bookId);
+ if(!b)return;
+ if(['link','add'].includes(a))choose(b,a);
+ if(a==='unlink'&&confirm('移除关联并返回待导入列表？原有档案不变。')){closeModal();void run('decide',{bookId,action:'restore'})}
+ if(['ignore','restore'].includes(a))void run('decide',{bookId,action:a});
+});
+window.weread={model,mount,detailBlock};
+window.addEventListener('focus',()=>{if(owner!==account())mount();if(connected()&&syncDue(state,now()))void run('sync')});
+mount();

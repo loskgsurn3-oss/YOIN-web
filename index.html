@@ -455,7 +455,7 @@ main>header{padding-block:5px}
  .preview-trio{gap:8px;font-size:13px}
  .discovery small,#weeklyPreview small{letter-spacing:.06em;font-size:10px}
 }
-</style><main><header><small>Independent cultural journal</small><nav id="nav" aria-label="Main"></nav><div class="mast-info"><small>Vol. 01 / 2027</small><button id="settingsLink" data-main="settings" aria-label="Settings" onclick="go('settings')">Settings</button></div></header><nav id="collections" aria-label="作品分类"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><input hidden type="file" id="import" accept=".json"></footer><p class="muted" id="notice"></p></main><dialog id="modal"></dialog><script defer src="./book-covers.js"></script><script type="module" src="./discovery.js"></script><script>
+</style><link rel="stylesheet" href="./weread.css"><script type="module" src="./weread.js"></script><main><header><small>Independent cultural journal</small><nav id="nav" aria-label="Main"></nav><div class="mast-info"><small>Vol. 01 / 2027</small><button id="settingsLink" data-main="settings" aria-label="Settings" onclick="go('settings')">Settings</button></div></header><nav id="collections" aria-label="作品分类"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><input hidden type="file" id="import" accept=".json"></footer><p class="muted" id="notice"></p></main><dialog id="modal"></dialog><script defer src="./book-covers.js"></script><script type="module" src="./discovery.js"></script><script>
 const cats=[['books','Reading Room','阅读室'],['films','Cinema','放映室'],['music','Listening Room','聆听室'],['games','Playground','游戏室'],['stage','On Stage','剧场'],['notes','Marginalia','随笔与摘抄']];const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let db={entries:[],issues:{},letter:''};try{let x=JSON.parse(localStorage.getItem('yoin-journal-v2'));if(x&&Array.isArray(x.entries))db=x}catch{}
 let lookupSeq=0;
 async function wikiFilms(q){
@@ -730,13 +730,15 @@ history.scrollRestoration='manual';
 window.addEventListener('popstate',readRoute);
 
 function archivePage(p){
+ const archive=window.weread?.model().archive||db.entries;
  const state=archiveState;
  const fields=state.filters[view]??={q:'',status:''};
  const sections=[['index','All'],...collections];
- const size=k=>k==='index'?db.entries.length:db.entries.filter(e=>e.cat===k).length;
- p.innerHTML=`<div class="section-heading"><h2>Archive.</h2><small>${db.entries.length} entries</small></div>
+ const size=k=>k==='index'?archive.length:archive.filter(e=>e.cat===k).length;
+ p.innerHTML=`<div class="section-heading"><h2>Archive.</h2><small>${archive.length} entries</small></div>
   <select id="archiveCategory" aria-label="Collection">${sections.map(([k,label])=>
   `<option value="${k}" ${k===view?'selected':''}>${label} · ${size(k)}</option>`).join('')}</select>
+  ${view==='books'?'<section class="wr" id="wrRoom"></section>':''}
   <div class="archive-tools">
    <input type="search" id="search" aria-label="Search archive" placeholder="Search works, creators, tags" value="${esc(fields.q)}">
    <select id="filter" aria-label="Status"><option value="">All statuses</option>${['想体验','进行中','已完成','搁置'].map(s=>`<option value="${s}">${statusLabel(s)}</option>`).join('')}</select>
@@ -758,7 +760,7 @@ function archivePage(p){
  function update(){
   fields.q=$('#search').value;fields.status=$('#filter').value;state.order=$('#order').value;
   const q=fields.q.toLowerCase().trim();
-  const results=db.entries.filter(e=>(view==='index'||view===e.cat)&&(!fields.status||e.status===fields.status)&&
+  const results=archive.filter(e=>(view==='index'||view===e.cat)&&(!fields.status||e.status===fields.status)&&
    [e.title,e.creator,e.tags,e.notes].join(' ').toLowerCase().includes(q));
   const order={
    new:(a,b)=>b.date.localeCompare(a.date),
@@ -844,22 +846,24 @@ function orderDay(items){
  timed.forEach(({index},i)=>{items[index]=sorted[i].entry});
 }
 function calendarPage(page){
+ const journalEntries=window.weread?.model().journal||db.entries;
  if(!calendar.year)Object.assign(calendar,localDay());
  const {year,month,day,filter}=calendar;
  const count=monthDate(year,month+1,0).getDate();
  const offset=(monthDate(year,month,1).getDay()+6)%7;
  const today=recordDay(localDay()),prefix=recordDay(calendar).slice(0,8);
- const entries=db.entries.filter(x=>typeof x.date==='string'&&x.date.startsWith(prefix));
+ const entries=journalEntries.filter(x=>typeof x.date==='string'&&x.date.startsWith(prefix));
  const days=Array.from({length:count},()=>[]);
  for(const x of entries){
   const n=Number(x.date.slice(8));
   if(days[n-1]&&x.date===prefix+padDay(n)&&(!filter||filter===x.cat))days[n-1].push(x);
  }
  days.forEach(orderDay);
- const visible=days.flat(),finished=visible.filter(x=>x.status==='已完成').length;
+ const unique=rows=>rows.some(x=>x.wrFinish)?[...new Map(rows.map(e=>[e.id,e])).values()]:rows;
+ const visible=unique(days.flat().sort((a,b)=>Number(!!a.wrFinish)-Number(!!b.wrFinish))),finished=visible.filter(x=>x.status==='已完成').length;
  const label=frameMonths[month-1],yearText=String(year).padStart(4,'0');
  const filters=[['','All'],...Object.entries(frameLabels)].map(([code,name])=>{
-  const group=code?entries.filter(x=>x.cat===code):entries;
+  const group=unique(code?entries.filter(x=>x.cat===code):entries);
   const done=group.filter(x=>x.status==='已完成').length;
   return `<button data-filter="${code}" aria-pressed="${code===filter}" title="${done} finished · ${group.length-done} other">${name}<sup>${group.length}</sup></button>`;
  }).join('');
@@ -872,7 +876,7 @@ function calendarPage(page){
  const space='<span class="space" aria-hidden="true"></span>';
  const now=localDay();
  const years=new Set([year,...Array.from({length:21},(_,i)=>now.year+i-10)]);
- for(const x of db.entries)if(/^\d{4}-/.test(x.date))years.add(Number(x.date.slice(0,4)));
+ for(const x of journalEntries)if(/^\d{4}-/.test(x.date))years.add(Number(x.date.slice(0,4)));
  page.innerHTML=`<section class="frames" aria-label="Cultural Calendar">
   <div class="folio"><small>The monthly collection</small><small>YOIN &nbsp; / &nbsp; P. ${padDay(month)}</small></div>
   <div class="mast">
@@ -904,7 +908,7 @@ function calendarPage(page){
     <div>${items.map(x=>{
      const stars=Math.max(0,Math.min(5,Number(x.rating)||0));
      return `<button class="daily-item">${frameImage(x)}<span>
-      <small>${esc(frameLabels[x.cat]||x.cat)} · ${esc(statusLabel(x.status))}</small>
+      <small>${esc(frameLabels[x.cat]||x.cat)} · ${esc(statusLabel(x.status))}${x.wrFinish?' · WeRead':''}</small>
       <strong>${esc(x.title)}</strong><span class="byline">${esc(x.creator)}</span>
       <span class="rating" aria-label="评分 ${stars}">${stars?'★'.repeat(stars):'Unrated'}</span>
       ${x.notes?`<span class="excerpt">${esc(String(x.notes).slice(0,240))}</span>`:''}
@@ -962,17 +966,18 @@ function journalPage(page){
  else issuesPage($('#journalBody'));
 }
 function issuesPage(page){
+ const issueEntries=window.weread?.model().issues||db.entries;
  const {year,month:m}=calendar;
  month=issueKey(year,m);
  const prefix=recordDay(calendar).slice(0,7);
  const issue=db.issues[month]||{};
- const records=db.entries.filter(e=>e.date.startsWith(prefix+'-'));
+ const records=issueEntries.filter(e=>e.date.startsWith(prefix+'-'));
  const label=frameMonths[m-1]+' '+year;
  const shelf=new Set(Array.from({length:13},(_,i)=>i?'2027-'+padDay(i):'2026-12'));
  for(const key of Object.keys(db.issues))if(/^\d{4}-(0[1-9]|1[0-2])$/.test(key))shelf.add(key);
- for(const e of db.entries)if(/^\d{4}-(0[1-9]|1[0-2])-/.test(e.date))shelf.add(e.date.slice(0,7));
+ for(const e of issueEntries)if(/^\d{4}-(0[1-9]|1[0-2])-/.test(e.date))shelf.add(e.date.slice(0,7));
  const counts=new Map();
- for(const e of db.entries){
+ for(const e of issueEntries){
   const key=e.date.slice(0,7);
   counts.set(key,(counts.get(key)||0)+1);
  }
@@ -1018,13 +1023,13 @@ function discoverPage(page){
   <div class="discovery" id="discoveryRoot">Loading…</div>`;
 }
 function render(){
- queueMicrotask(()=>window.discovery?.mount());
+ queueMicrotask(()=>{window.discovery?.mount();window.weread?.mount()});
  nav();
  const p=$('#page');
  if(view==='discover'){discoverPage(p);return}
  if(journalViews.includes(view)){journalPage(p);return}
  if(archiveViews.includes(view)){archivePage(p);return}
- if(view==='settings'){p.innerHTML='<h2>Settings.</h2><p>私人档案 / 数据管理</p><div class="line"><span>导出 JSON 备份</span><button onclick="backup()">导出</button></div><div class="line"><span>恢复备份</span><button onclick="document.getElementById(\'import\').click()">导入</button></div>'+cloudPanel()+'<section id="discoverySettings"></section><div class="line"><span>TMDB 电影数据库</span><button onclick="configureTMDB()">配置 Token</button></div><p>电影资料来源包括 TMDB、Wikidata 与 Apple。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';return}if(view==='home'){p.innerHTML=`<h1 class="home-masthead">YOIN.</h1><div class="line"><span>Independent Cultural Journal</span><small>Dec 2026 – Dec 2027</small></div><div class="spread"><div class="home-cover"><div class="motion-cover"><img src="./cover.webp.png" alt="Things that stay with me. Read, watch, listen, live." width="1648" height="928"></div><section id="weeklyPreview" hidden></section><div class="editorial-note"><small>THE ART OF NOTICING / 001</small><strong>Life is a<br><span>collection.</span></strong><small>READ · WATCH · LISTEN · LIVE</small></div></div><div class="toc"><small>TABLE OF CONTENTS</small><h2>Contents.</h2>${cats.map((c,i)=>`<button onclick="go('${c[0]}')"><span>0${i+1}　${c[1]}</span><span>${c[2]}</span></button>`).join('')}<button onclick="go('journal')">07　Journal <span>Calendar / Issues</span></button><button onclick="go('index')">08　Archive <span>All entries</span></button></div></div><div class="line"><h3>Recent entries</h3><button onclick="go('index')">View all →</button></div>${cards(sorted(db.entries).slice(0,5))}`;return}}
+ if(view==='settings'){p.innerHTML='<h2>Settings.</h2><p>私人档案 / 数据管理</p><div class="line"><span>导出 JSON 备份</span><button onclick="backup()">导出</button></div><div class="line"><span>恢复备份</span><button onclick="document.getElementById(\'import\').click()">导入</button></div>'+cloudPanel()+'<section class="wr" id="wrSettings"></section><section id="discoverySettings"></section><div class="line"><span>TMDB 电影数据库</span><button onclick="configureTMDB()">配置 Token</button></div><p>电影资料来源包括 TMDB、Wikidata 与 Apple。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';return}if(view==='home'){p.innerHTML=`<h1 class="home-masthead">YOIN.</h1><div class="line"><span>Independent Cultural Journal</span><small>Dec 2026 – Dec 2027</small></div><div class="spread"><div class="home-cover"><div class="motion-cover"><img src="./cover.webp.png" alt="Things that stay with me. Read, watch, listen, live." width="1648" height="928"></div><section id="weeklyPreview" hidden></section><div class="editorial-note"><small>THE ART OF NOTICING / 001</small><strong>Life is a<br><span>collection.</span></strong><small>READ · WATCH · LISTEN · LIVE</small></div></div><div class="toc"><small>TABLE OF CONTENTS</small><h2>Contents.</h2>${cats.map((c,i)=>`<button onclick="go('${c[0]}')"><span>0${i+1}　${c[1]}</span><span>${c[2]}</span></button>`).join('')}<button onclick="go('journal')">07　Journal <span>Calendar / Issues</span></button><button onclick="go('index')">08　Archive <span>All entries</span></button></div></div><div class="line"><h3>Recent entries</h3><button onclick="go('index')">View all →</button></div>${cards(sorted(db.entries).slice(0,5))}`;return}}
 const sorted=a=>[...a].sort((a,b)=>b.date.localeCompare(a.date));
 function show(html){$('#modal').innerHTML='<div class="modal-head"><small>YOIN / ARCHIVE</small><button type="button" aria-label="关闭" onclick="closeModal()">×</button></div>'+html;$('#modal').showModal();$('#modal').scrollTop=0}function closeModal(){const m=$('#modal');if(m.discard)return m.discard();m.close();return true}function field(n,l,v='',type='text'){return `<label>${l}<input name="${n}" type="${type}" value="${esc(v)}"></label>`}function area(n,l,v=''){return `<label class="wide">${l}<textarea name="${n}">${esc(v)}</textarea></label>`}
 function readCover(file){
@@ -1332,4 +1337,5 @@ function edit(id,chosen,recordDate,recommendation){
   finish(true);
  };
 }
-function detail(id){let x=db.entries.find(e=>e.id===id);if(!x)return;show(`<small>${name(x.cat)} / ${esc(x.date)}</small><h2>${esc(x.title)}</h2><div class="detail-spread"><div class="cover">${x.cat==='books'?bookImage(x):/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?`<img referrerpolicy="no-referrer" src="${esc(x.cover)}" alt="${esc(x.title)}">`:esc(x.title)}</div><div><small>WORK INFORMATION</small><p>${[x.creator,x.year,x.region,x.language,x.genre,x.runtime?x.runtime+' min':''].filter(Boolean).map(esc).join(' · ')}</p><p class="prose">${esc(x.description)}</p></div></div><p>${esc(statusLabel(x.status))} / ${esc(x.tags)}</p>${[['first','初印象'],['fragment','Favorite Fragment'],['notes','Personal Notes'],['context','Life Context']].map(([k,l])=>x[k]?`<h3>${l}</h3><p class="prose">${esc(x[k])}</p>`:'').join('')}${/^https?:\/\//i.test(x.link||'')?`<p><a href="${esc(x.link)}" target="_blank" rel="noopener">作品链接</a></p>`:''}<button onclick="closeModal()">关闭</button> <button onclick="edit('${id}')">编辑</button> <button onclick="removeEntry('${id}')">删除</button>`)}function removeEntry(id){if(confirm('删除此记录？')){db.entries=db.entries.filter(e=>e.id!==id);save();closeModal();render()}}function letter(){show(`<h2>Editor's Letter.</h2><form id="letterform">${area('text','卷首语',db.letter)}<button class="primary">Save</button></form>`);$('#letterform').onsubmit=e=>{e.preventDefault();db.letter=new FormData(e.target).get('text');save();closeModal();render()}}function issueEdit(){let x=db.issues[month]||{};show(`<h2>Edit Issue.</h2><form id="issueform">${field('title','本期主题',x.title)}${field('cover','封面网址',x.cover)}${area('text','本期卷首语',x.text)}<button class="primary">Save</button></form>`);$('#issueform').onsubmit=e=>{e.preventDefault();db.issues[month]=Object.fromEntries(new FormData(e.target));save();closeModal();render()}}function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.download='YOIN-2027-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}$('#import').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x.entries)||!x.entries.every(a=>typeof a.title==='string'&&typeof a.date==='string'&&cats.some(c=>c[0]===a.cat)))throw Error();if(confirm('导入将替换当前档案，建议先导出备份。继续？')){db={entries:x.entries.map(a=>({...a,id:crypto.randomUUID()})),issues:x.issues||{},letter:x.letter||''};save();render()}}catch{alert('无法读取备份文件')}e.target.value=''};readRoute();cloudAuto();window.addEventListener('focus',cloudAuto);window.addEventListener('online',cloudAuto);</script><script>if('serviceWorker' in navigator && location.protocol==='https:'){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(console.warn)}</script><script>(()=>{const page=document.querySelector('#page');if(!page)return;const seen=new WeakSet();const io='IntersectionObserver'in window?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){e.target.classList.add('motion-enter');io.unobserve(e.target)}},{threshold:.12}):null;function scan(){page.querySelectorAll('.entry,.editorial-note,.issue').forEach(el=>{if(!seen.has(el)){seen.add(el);io?.observe(el)}})}new MutationObserver(scan).observe(page,{childList:true,subtree:true});scan();page.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const el=e.target.closest('.motion-cover');if(!el)return;const b=el.getBoundingClientRect();el.style.setProperty('--mx',(e.clientX-b.left)+'px');el.style.setProperty('--my',(e.clientY-b.top)+'px')},{passive:true})})();</script></html>
+function detail(id){let x=db.entries.find(e=>e.id===id)||window.weread?.model().added.find(e=>e.id===id);if(!x)return;
+if(x.wrLocal){show(`<small>Reading Room / ${esc(x.date)}</small><h2>${esc(x.title)}</h2><div class="detail-spread"><div class="cover">${bookImage(x)}</div><p>${esc(x.creator)}</p></div>${window.weread.detailBlock(id)}`);return}show(`<small>${name(x.cat)} / ${esc(x.date)}</small><h2>${esc(x.title)}</h2><div class="detail-spread"><div class="cover">${x.cat==='books'?bookImage(x):/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?`<img referrerpolicy="no-referrer" src="${esc(x.cover)}" alt="${esc(x.title)}">`:esc(x.title)}</div><div><small>WORK INFORMATION</small><p>${[x.creator,x.year,x.region,x.language,x.genre,x.runtime?x.runtime+' min':''].filter(Boolean).map(esc).join(' · ')}</p><p class="prose">${esc(x.description)}</p></div></div>${window.weread?.detailBlock(id)||''}<p>${esc(statusLabel(x.status))} / ${esc(x.tags)}</p>${[['first','初印象'],['fragment','Favorite Fragment'],['notes','Personal Notes'],['context','Life Context']].map(([k,l])=>x[k]?`<h3>${l}</h3><p class="prose">${esc(x[k])}</p>`:'').join('')}${/^https?:\/\//i.test(x.link||'')?`<p><a href="${esc(x.link)}" target="_blank" rel="noopener">作品链接</a></p>`:''}<button onclick="closeModal()">关闭</button> <button onclick="edit('${id}')">编辑</button> <button onclick="removeEntry('${id}')">删除</button>`)}function removeEntry(id){if(confirm('删除此记录？')){db.entries=db.entries.filter(e=>e.id!==id);save();closeModal();render()}}function letter(){show(`<h2>Editor's Letter.</h2><form id="letterform">${area('text','卷首语',db.letter)}<button class="primary">Save</button></form>`);$('#letterform').onsubmit=e=>{e.preventDefault();db.letter=new FormData(e.target).get('text');save();closeModal();render()}}function issueEdit(){let x=db.issues[month]||{};show(`<h2>Edit Issue.</h2><form id="issueform">${field('title','本期主题',x.title)}${field('cover','封面网址',x.cover)}${area('text','本期卷首语',x.text)}<button class="primary">Save</button></form>`);$('#issueform').onsubmit=e=>{e.preventDefault();db.issues[month]=Object.fromEntries(new FormData(e.target));save();closeModal();render()}}function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.download='YOIN-2027-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}$('#import').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x.entries)||!x.entries.every(a=>typeof a.title==='string'&&typeof a.date==='string'&&cats.some(c=>c[0]===a.cat)))throw Error();if(confirm('导入将替换当前档案，建议先导出备份。继续？')){db={entries:x.entries.map(a=>({...a,id:crypto.randomUUID()})),issues:x.issues||{},letter:x.letter||''};save();render()}}catch{alert('无法读取备份文件')}e.target.value=''};readRoute();cloudAuto();window.addEventListener('focus',cloudAuto);window.addEventListener('online',cloudAuto);</script><script>if('serviceWorker' in navigator && location.protocol==='https:'){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(console.warn)}</script><script>(()=>{const page=document.querySelector('#page');if(!page)return;const seen=new WeakSet();const io='IntersectionObserver'in window?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){e.target.classList.add('motion-enter');io.unobserve(e.target)}},{threshold:.12}):null;function scan(){page.querySelectorAll('.entry,.editorial-note,.issue').forEach(el=>{if(!seen.has(el)){seen.add(el);io?.observe(el)}})}new MutationObserver(scan).observe(page,{childList:true,subtree:true});scan();page.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const el=e.target.closest('.motion-cover');if(!el)return;const b=el.getBoundingClientRect();el.style.setProperty('--mx',(e.clientX-b.left)+'px');el.style.setProperty('--my',(e.clientY-b.top)+'px')},{passive:true})})();</script></html>

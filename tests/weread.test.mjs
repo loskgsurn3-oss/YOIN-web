@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalize,shelfRows,changes,candidates,project,duration,syncDue} from '../weread-core.js';
+import provider,{createProvider} from '../weread-provider.js';
+const row={bookId:'id',title:'Book',author:'Author',secret:0,readUpdateTime:10,readerLink:'https://weread.qq.com/web/reader/123',cover:'https://example.invalid/cover'};
+const progress={bookId:'id',book:{progress:1,chapterUid:2,recordReadingTime:3670,updateTime:10,finishTime:11}};
+const info={bookId:'id',isbn:'0-306-40615-2',notes:'PRIVATE'};
+const book=normalize(row,progress,info,{bookId:'id',chapters:[{chapterUid:2,title:'Chapter'}]});
+const entry=Object.freeze({id:'old',cat:'books',title:'Book',creator:'Author',isbn:'9780306406157',date:'2024-02-01',notes:'untouched',rating:5,cover:'manual',status:'进行中'});
+test('production is disconnected, private, invalid and duplicate rows excluded',()=>{
+ assert.equal(provider,null);
+ assert.deepEqual(shelfRows({books:[row,row,{...row,bookId:'p',secret:1}],albums:[{}]}),[row]);
+ assert.throws(()=>shelfRows({errcode:401}));
+ assert.equal(book.cover,'');
+ assert.equal(book.notes,undefined);
+ assert.equal(book.reader,row.readerLink);
+ assert.equal(normalize({...row,readerLink:'https://weread.qq.com.example.org'},progress).reader,'');
+});
+test('progress unit, chapter, seconds, timestamp and missing date',()=>{
+ assert.equal(book.progress,1);
+ assert.equal(book.chapter,'Chapter');
+ assert.equal(duration(book.duration),'1 小时 1 分钟');
+ assert.equal(book.finish,'');
+ assert.throws(()=>normalize(row,{...progress,book:{progress:101}}));
+ assert.equal(normalize(row,{...progress,book:{progress:100}}).finish,'');
+ assert.equal(normalize(row,{...progress,book:{progress:100,finishTime:Date.parse('2024-02-28T16:00Z')/1000}}).finish,'2024-02-29');
+});
+test('ISBN conversion, ambiguous versions, explicit import only, archive unchanged',()=>{
+ assert.equal(book.isbn,entry.isbn);
+ assert.equal(candidates(book,[entry,{...entry,id:'2'}]).length,2);
+ assert.equal(project([entry],[book],[]).pending.length,1);
+ const links=[{bookId:'id',action:'link',entryId:'old'}];
+ const same=project([entry],[{...book,finish:entry.date}],links);
+ assert.equal(same.journal.length,1);
+ assert.equal(same.journal[0].status,'已完成');
+ const month=project([entry],[{...book,finish:'2024-02-29'}],links);
+ assert.equal(month.issues.length,1);
+ assert.equal(month.journal.length,2);
+ assert.equal(month.archive[0],entry);
+ assert.equal(project([entry],[{...book,finish:'2024-03-01'}],links).issues.length,2);
+ assert.equal(project([], [book],links).pending.length,1);
+});
+test('incremental batch, Shanghai first visit, failure retention and account isolation',async()=>{
+ assert.deepEqual(changes({books:[row]},[book]),[]);
+ assert.equal(changes({books:[{...row,readUpdateTime:11}]},[book]).length,1);
+ assert.ok(syncDue({attempt:57599,enabled:true},57600));
+ let data={owner:'user',books:[book],decisions:[],enabled:true,connected:true,synced:1};
+ const call=createProvider({load:()=>data,save:x=>data=x,shelf:()=>{throw Error('offline')}},()=>100000);
+ await assert.rejects(call('load',{},'other'));
+ await assert.rejects(call('sync',{},'user'),/offline/);
+ assert.equal(data.synced,1);
+ assert.deepEqual(data.books,[book]);
+ await assert.rejects(call('sync',{manual:true},'user'),/cooldown/);
+});
+test('six shelf items, five detail calls, manual continuation, no write to source archive',async()=>{
+ let clock=100000,reads=0;
+ const books=Array.from({length:6},(_,i)=>({...row,bookId:'b'+i,readUpdateTime:100-i}));
+ let state={owner:'a',connected:true,enabled:true,books:[],decisions:[]};
+ const call=createProvider({load:()=>state,save:s=>state=s,shelf:()=>({books}),progress:(owner,bookId)=>{
+  reads++;return {bookId,book:{progress:45}};
+ },info:(owner,bookId)=>({bookId})},()=>clock);
+ await call('sync',{},'a');
+ assert.equal(reads,5);
+ assert.equal(state.books.length,6);
+ assert.equal(state.books.at(-1).progress,null);
+ await assert.rejects(call('decide',{action:'add',entryId:'wr-1',date:'2024-01-01',bookId:'b5'},'a'));
+ clock+=901;
+ await call('sync',{manual:true},'a');
+ assert.equal(reads,6);
+ const decision={action:'add',entryId:'wr-1',date:'2024-01-01',bookId:'b5'};
+ await call('decide',decision,'a');
+ await assert.rejects(call('decide',decision,'a'));
+ const model=project([entry],state.books,state.decisions);
+ assert.equal(model.archive.length,2);
+ assert.equal(model.added[0].manual,true);
+ assert.equal(model.archive[0],entry);
+});
