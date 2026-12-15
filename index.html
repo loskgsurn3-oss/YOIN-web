@@ -16,6 +16,20 @@ body,dialog{background:#fff;color:#111}main{max-width:1280px}h1,h2,h3,.cover,.is
 </style><main><header><small>Independent cultural journal</small><small>Vol. 01 / 2027</small></header><nav id="nav"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><div><button onclick="backup()">导出</button> <button onclick="document.querySelector('#import').click()">导入</button><input hidden type="file" id="import" accept=".json"></div></footer><p class="muted" id="notice"></p></main><div class="mobilebar"><button onclick="go('home')">首页</button><button onclick="go('index')">索引</button><button class="add-record" aria-label="新增记录" onclick="edit()">＋</button><button onclick="go('issues')">月刊</button><button onclick="go('settings')">设置</button></div><dialog id="modal"></dialog><script>
 const cats=[['books','Reading Room','阅读室'],['films','Cinema','放映室'],['music','Listening Room','聆听室'],['games','Playground','游戏室'],['stage','On Stage','剧场'],['notes','Marginalia','随笔与摘抄']];const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let db={entries:[],issues:{},letter:''};try{let x=JSON.parse(localStorage.getItem('yoin-journal-v2'));if(x&&Array.isArray(x.entries))db=x}catch{}
 let lookupSeq=0;
+async function wikiFilms(q){
+ const api=async (host,params)=>{const r=await fetch('https://'+host+'/w/api.php?'+new URLSearchParams({...params,format:'json',origin:'*'}));if(!r.ok)throw Error('资料服务不可用');return r.json()};
+ const langs=/[\u3400-\u9fff]/.test(q)?['zh','en','ja']:['en','ja','zh'];
+ const searches=await Promise.allSettled(langs.map(l=>api(l+'.wikipedia.org',{action:'query',generator:'search',gsrsearch:q+' '+(l==='zh'?'電影':l==='ja'?'映画':'film'),gsrlimit:'8',prop:'pageprops|pageimages',piprop:'thumbnail',pithumbsize:'600',pilicense:'any'})));
+ const pages=searches.flatMap((s,i)=>s.status==='fulfilled'?Object.values(s.value.query?.pages||{}).map(p=>({...p,lang:langs[i]})):[]);
+ const ids=[...new Set(pages.map(p=>p.pageprops?.wikibase_item).filter(Boolean))];if(!ids.length)return [];
+ const j=await api('www.wikidata.org',{action:'wbgetentities',ids:ids.join('|'),props:'claims|labels',languages:'zh|zh-hans|zh-hant|en|ja'});
+ const val=(e,k)=>e?.claims?.[k]?.map(x=>x.mainsnak?.datavalue?.value).filter(Boolean)||[];
+ const films=Object.values(j.entities||{}).filter(e=>val(e,'P57').length&&val(e,'P577').length);
+ const directors=[...new Set(films.flatMap(e=>val(e,'P57').map(v=>v.id)).filter(Boolean))];
+ const d=directors.length?await api('www.wikidata.org',{action:'wbgetentities',ids:directors.slice(0,50).join('|'),props:'labels',languages:'zh|zh-hans|zh-hant|en|ja'}):{entities:{}};
+ const label=e=>e?.labels?.['zh-hans']?.value||e?.labels?.zh?.value||e?.labels?.['zh-hant']?.value||e?.labels?.en?.value||e?.labels?.ja?.value||'';
+ return films.map(e=>{const p=pages.find(p=>p.pageprops?.wikibase_item===e.id),pic=pages.find(p=>p.pageprops?.wikibase_item===e.id&&p.thumbnail)?.thumbnail?.source;const image=val(e,'P18')[0];return {title:label(e)||p.title,creator:val(e,'P57').map(v=>label(d.entities[v.id])).filter(Boolean).join(' / '),year:val(e,'P577')[0]?.time?.match(/\d{4}/)?.[0],runtime:val(e,'P2047')[0]?.amount?.replace(/^\+/,'')||'',cover:pic||(image?'https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(image)+'?width=600':''),link:'https://'+p.lang+'.wikipedia.org/wiki/'+encodeURIComponent(p.title.replaceAll(' ','_'))}});
+}
 async function lookupWork(){
  const form=$('#editor'),out=$('#lookupResults'),q=$('#lookupQuery').value.trim(),cat=form.elements.cat.value,seq=++lookupSeq;
  if(!q){out.textContent='请输入作品名称。';return}
@@ -26,9 +40,11 @@ async function lookupWork(){
  const r=await fetch('https://openlibrary.org/search.json?'+new URLSearchParams({q,limit:'15',fields:'key,title,author_name,cover_i,first_publish_year,language'}));if(!r.ok)throw Error('搜索服务暂不可用');const j=await r.json();items=j.docs.map(x=>({title:x.title,creator:(x.author_name||[]).join(' / '),cover:x.cover_i?'https://covers.openlibrary.org/b/id/'+x.cover_i+'-L.jpg':'',link:'https://openlibrary.org'+x.key,year:x.first_publish_year,language:(x.language||[]).join(' / ')}));
  }else if(cat==='films'||cat==='music'){
  const entity=cat==='music'?'album':'movie';
+ const wikiPromise=cat==='films'?wikiFilms(q).catch(()=>[]):Promise.resolve([]);
  const results=await Promise.allSettled(['CN','US','JP','HK','TW'].map(country=>new Promise((resolve,reject)=>{const cb='yoinLookup'+Math.random().toString(36).slice(2),script=document.createElement('script');let timer;function cleanup(){clearTimeout(timer);script.remove();delete window[cb]}window[cb]=j=>{cleanup();resolve(j.results||[])};script.onerror=()=>{cleanup();reject(Error('网络错误'))};timer=setTimeout(()=>{cleanup();reject(Error('请求超时'))},12000);script.src='https://itunes.apple.com/search?'+new URLSearchParams({term:q,country,entity,limit:'12',callback:cb});document.head.appendChild(script)})));
- if(results.every(x=>x.status==='rejected'))throw Error('无法连接 Apple 搜索服务');
+ const wiki=await wikiPromise;if(results.every(x=>x.status==='rejected')&&!wiki.length)throw Error('无法连接搜索服务');
  const seen=new Set();for(const x of results.flatMap(r=>r.status==='fulfilled'?r.value:[])){const title=x.collectionName||x.trackName,key=(title+'|'+x.artistName).toLowerCase();if(!title||seen.has(key))continue;seen.add(key);items.push({title,creator:x.artistName,cover:(x.artworkUrl100||'').replace(/100x100bb/, '600x600bb'),link:x.collectionViewUrl||x.trackViewUrl,year:x.releaseDate?.slice(0,4),genre:x.primaryGenreName,runtime:cat==='films'&&x.trackTimeMillis?Math.round(x.trackTimeMillis/60000):'',description:x.longDescription||x.shortDescription||''})}
+ if(cat==='films')items=[...wiki,...items];
  }else{out.textContent='此栏目暂不支持联网检索，请手动填写或上传封面。';return}
  if(seq!==lookupSeq||$('#editor')!==form)return;
  items=items.slice(0,24);out.innerHTML='';if(!items.length){out.textContent='没有找到作品，试试原文名或英文名，也可手动上传。';return}
