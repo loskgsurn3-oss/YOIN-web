@@ -27,7 +27,9 @@ select has_function_privilege('anon','public.yoin_discovery(uuid,text,jsonb)','E
 
 ### 3 · 部署函数，总开关保持关闭
 
-打开 [Edge Functions](https://supabase.com/dashboard/project/qfdbfkrfssckzpccitlp/functions)，确认现有 book-search 保留。新建名为 discovery 的函数，在网页编辑器内按 [函数目录](supabase/functions/discovery) 添加同级的 index.ts、core.js、catalog.js、ai.js，逐个复制同名文件全文。选择 Deploy。仅对 discovery 关闭旧版网关 Verify JWT with legacy secret，函数会向 Auth 的 /auth/v1/user 校验每个 POST。无需更改 book-search。若网页编辑器不支持多文件，在最新仓库根目录使用 Supabase CLI 代替网页部署。
+打开 [Edge Functions](https://supabase.com/dashboard/project/qfdbfkrfssckzpccitlp/functions)，确认现有 book-search 保留。网页编辑器建议使用[单文件版 index.ts](supabase/dashboard/discovery/index.ts)。在名为 discovery 的函数中将 index.ts 全文替换为单文件版内容，无需添加其他文件。选择 Deploy。此文件由仓库根目录执行 `sh supabase/dashboard/build.sh` 从四个源文件打包生成，修改源文件后请重新生成。
+
+仅对 discovery 关闭旧版网关 Verify JWT with legacy secret，函数会向 Auth 的 /auth/v1/user 校验每个 POST。无需更改 book-search。若网页编辑器不支持多文件，在最新仓库根目录使用 Supabase CLI 代替网页部署。
 
 ```sh
 supabase login
