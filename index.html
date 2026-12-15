@@ -63,6 +63,28 @@ h1.home-masthead + .line{user-select:none;-webkit-user-select:none;cursor:defaul
 .lookup-grid strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.3;height:2.6em;font-size:14px}
 .lookup-grid small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:none;font-size:12px;line-height:1.4}
 .lookup-grid img,.lookup-placeholder{flex:none;width:100%;aspect-ratio:2/3;object-fit:contain}
+/* Reading Room */
+#modal[open]:has(#editor.book-editor){display:flex;flex-direction:column;overflow:hidden;max-height:92dvh;padding-block:0}
+#modal:has(.book-editor) .modal-head{flex:none;margin:0}
+#modal:has(.book-editor) h2{flex:none;margin:10px 0;line-height:1.2;font-size:clamp(25px,5dvh,44px)}
+#editor.book-editor{display:flex;flex-direction:column;min-height:0}
+.book-editor .book-body{overflow:auto;min-height:0;padding:2px 3px 16px}
+.book-editor .modal-actions{position:static;flex:none}
+.book-editor .toolbar{margin:8px 0}
+.book-editor #lookupResults{max-height:min(380px,48dvh);overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.book-editor .lookup-grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px;margin:0}
+.book-editor .lookup-grid button{display:block;background:white;color:#161616;border:1px solid transparent;padding:4px}
+.book-editor .lookup-grid button:is(:hover,:focus-visible){background:#fff3f6;color:#111;border-color:#e6b5c1}
+.book-editor .lookup-grid strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:600 14px/19px Arial,sans-serif;height:38px;margin-top:6px}
+.book-editor .lookup-grid small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:12px/19px Arial,sans-serif;height:19px}
+.book-blank{display:grid;place-items:center;aspect-ratio:2/3;background:#f2f1ee;color:#706e69;font:10px Georgia,serif;letter-spacing:.1em}
+.cover .book-blank{position:absolute;inset:0;width:100%;height:100%}
+.book-choice{display:flex;gap:14px;align-items:center;color:#222}
+.book-choice>:first-child{flex:none;width:82px}
+@media(max-width:700px){
+ .book-editor .lookup-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .book-editor #lookupResults{max-height:clamp(140px,calc(88dvh - 295px),370px)}
+}
 </style><main><header><small>Independent cultural journal</small><small>Vol. 01 / 2027</small></header><nav id="nav"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><div><button onclick="backup()">导出</button> <button onclick="document.querySelector('#import').click()">导入</button><input hidden type="file" id="import" accept=".json"></div></footer><p class="muted" id="notice"></p></main><div class="mobilebar"><button onclick="go('home')">Home</button><button onclick="go('index')">Index</button><button class="add-record" aria-label="New Entry" onclick="edit()">＋</button><button onclick="go('issues')">Issues</button><button onclick="go('settings')">Settings</button></div><dialog id="modal"></dialog><script>
 const cats=[['books','Reading Room','阅读室'],['films','Cinema','放映室'],['music','Listening Room','聆听室'],['games','Playground','游戏室'],['stage','On Stage','剧场'],['notes','Marginalia','随笔与摘抄']];const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let db={entries:[],issues:{},letter:''};try{let x=JSON.parse(localStorage.getItem('yoin-journal-v2'));if(x&&Array.isArray(x.entries))db=x}catch{}
 let lookupSeq=0;
@@ -95,31 +117,129 @@ async function doubanBooks(q){
  const res=await fetch(cloudURL+'/functions/v1/book-search',{method:'POST',headers:{apikey:cloudKey,Authorization:'Bearer '+cloudSession.access_token,'Content-Type':'application/json'},body:JSON.stringify({query:q}),signal:AbortSignal.timeout(15000)});
  const data=await res.json();
  if(!res.ok||!data.success||!Array.isArray(data.results))throw Error('Douban unavailable');
- return data.results.filter(x=>x.title&&x.url).map(x=>({title:x.title,creator:x.author,cover:x.cover,publisher:x.publisher||'',year:x.year,published:x.publishDate,link:x.url,language:'zh',source:'Douban Books',doubanId:x.id}));
+ return data.results.filter(x=>x.title&&x.url).map(doubanEdition);
 }
-async function bookSearch(q){
- const douban=doubanBooks(q).catch(()=>[]);
- const isbn=q.replace(/[\\s-]/g,'');if(/^(?:\\d{13}|\\d{9}[\\dXx])$/.test(isbn))q='isbn:'+isbn;
- const aliases={'涅朵奇卡':'Netochka Nezvanova','涅托奇卡':'Netochka Nezvanova','涅朵奇卡·涅兹万诺娃':'Netochka Nezvanova'};
- const terms=new Set([q]);if(aliases[q])terms.add(aliases[q]);
- const wiki=await catalogJSON('https://zh.wikipedia.org/w/api.php?'+new URLSearchParams({action:'query',generator:'search',gsrsearch:q,gsrlimit:'4',prop:'langlinks',lllang:'en',format:'json',origin:'*'})).catch(()=>null);
- for(const p of Object.values(wiki?.query?.pages||{})){if(p.title.includes(q)||q.includes(p.title)){for(const l of p.langlinks||[])if(l['*'])terms.add(l['*']);}}
- const jobs=[...terms].slice(0,4).flatMap(t=>[
- catalogJSON('https://openlibrary.org/search.json?'+new URLSearchParams({q:t,limit:'12',fields:'key,title,author_name,cover_i,first_publish_year,language'})).then(j=>(j.docs||[]).map(x=>({title:x.title,creator:(x.author_name||[]).join(' / '),cover:x.cover_i?'https://covers.openlibrary.org/b/id/'+x.cover_i+'-L.jpg':'',link:'https://openlibrary.org'+x.key,year:x.first_publish_year,language:(x.language||[]).join(' / '),source:'Open Library'}))),
- extraCatalog('books',t),...(/[\u3400-\u9fff]/.test(t)?[extraCatalog('books',t,'zh'),catalogJSON('https://openlibrary.org/search.json?'+new URLSearchParams({q:t+' language:chi',limit:'20',fields:'key,title,author_name,cover_i,first_publish_year,language,publisher,isbn'})).then(j=>(j.docs||[]).map(x=>({title:x.title,creator:(x.author_name||[]).join(' / '),cover:x.cover_i?'https://covers.openlibrary.org/b/id/'+x.cover_i+'-L.jpg':'',link:'https://openlibrary.org'+x.key,language:'chi',source:'Open Library 中文'})))]:[]),...['CN','TW','HK','JP','US'].map(country=>appleBooks(t,country))
- ]);
- const results=await Promise.allSettled(jobs);const cn=await douban;if(!cn.length&&results.every(r=>r.status==='rejected'))throw Error('书籍数据库连接失败，请检查网络后重试');
- return [...cn,...results.flatMap(r=>r.status==='fulfilled'?r.value:[])];
+function doubanEdition(x){
+ const info=String(x.pubInfo||x.pub_info||x.abstract||x.author||'');
+ const parts=info.split(/\s*\/\s*/);
+ const press=parts.find(v=>/(出版社|出版公司|出版集团|印书馆|书局|书店|书社|出版中心)$/.test(v));
+ return {title:x.title,creator:info===x.author&&press?parts.slice(0,parts.indexOf(press)).join(' / '):x.author,
+  cover:x.cover,publisher:x.publisher||press||'',translator:x.translator||'',isbn:x.isbn||x.isbn13||'',
+  year:x.year,published:x.publishDate,link:x.url,language:'zh',source:'Douban Books',doubanId:x.id};
+}
+function bookISBN(value){
+ const n=String(value||'').replace(/[\s-]/g,'').replace(/^isbn:/i,'');
+ return /^(?:\d{13}|\d{9}[\dXx])$/.test(n)?n:'';
+}
+const blankBook='<span class="book-blank" role="img" aria-label="暂无封面">NO COVER</span>';
+function bookImage(x,preview=false){
+ const isbn=bookISBN(x.isbn);
+ const backup=isbn?'https://covers.openlibrary.org/b/isbn/'+isbn+'-M.jpg?default=false':'';
+ const url=/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?x.cover:backup;
+ if(!url)return blankBook;
+ return `<img class="${preview?'preview-cover':''}" loading="${preview?'eager':'lazy'}" referrerpolicy="no-referrer" src="${esc(url)}" data-backup="${esc(backup===url?'':backup)}" alt="${esc(x.title)}" onerror="nextBookCover(this)">`;
+}
+function nextBookCover(img){
+ if(img.dataset.backup){
+  img.src=img.dataset.backup;
+  img.dataset.backup='';
+ }else img.outerHTML=blankBook;
+}
+const bookCache=new Map();
+const bookAliases={'涅朵奇卡':'Netochka Nezvanova','涅托奇卡':'Netochka Nezvanova',
+ '涅朵奇卡·涅兹万诺娃':'Netochka Nezvanova','一个人的好天气':'A Perfect Day to Be Alone'};
+function bookJobs(q){
+ const isbn=bookISBN(q)||q.split(/\s+/).map(bookISBN).find(Boolean);
+ const term=isbn?'isbn:'+isbn:q;
+ const jobs=[doubanBooks(bookISBN(q)||q),extraCatalog('books',term)];
+ if(bookAliases[q])jobs.push(appleBooks(bookAliases[q],'US'));
+ for(const t of [term,bookAliases[q]].filter(Boolean)){
+  jobs.push(catalogJSON('https://openlibrary.org/search.json?'+new URLSearchParams({
+   q:t,limit:'15',fields:'key,title,author_name,cover_i,first_publish_year,editions,editions.key,editions.title,editions.cover_i,editions.isbn,editions.publisher,editions.publish_date'
+  })).then(j=>j.docs.map(w=>{
+   const e=w.editions?.docs?.[0]||w;
+   return {title:e.title||w.title,creator:w.author_name?.join(' / '),publisher:e.publisher?.[0],
+    isbn:e.isbn?.find(n=>n.length===13)||e.isbn?.[0],published:e.publish_date?.[0],
+    year:e.publish_date?.[0]?.match(/\d{4}/)?.[0]||(e===w?w.first_publish_year:''),
+    cover:e.cover_i?'https://covers.openlibrary.org/b/id/'+e.cover_i+'-M.jpg?default=false':'',
+    link:'https://openlibrary.org'+e.key,source:'Open Library',alias:t!==term?t:''};
+  })));
+ }
+ for(const country of /[\u3400-\u9fff]/.test(q)?['CN','TW','HK','JP',...(bookAliases[q]?[]:['US'])]:['US','JP','TW'])jobs.push(appleBooks(isbn||q,country));
+ return jobs;
+}
+function rankedBooks(rows,q){
+ const norm=s=>String(s||'').toLowerCase().replace(/[《》\s-]/g,'');
+ const tokens=q.split(/\s+/).map(norm).filter(Boolean),seen=new Set();
+ const chinese=/[\u3400-\u9fff]/.test(q);
+ function score(x){
+  const title=norm(x.title),meta=norm([x.creator,x.publisher,x.translator,x.year,x.isbn].join(' '));
+  return (title===norm(q)||tokens.includes(title)||bookISBN(q)&&bookISBN(q)===bookISBN(x.isbn)?500:0)
+   + tokens.reduce((n,t)=>n+(title.includes(t)?100:meta.includes(t)?80:0),0)
+   +(bookAliases[q]&&title===norm(bookAliases[q])?45:0)
+   +(chinese&&x.source==='Douban Books'?60:0);
+ }
+ return rows.filter(x=>{
+  const key=JSON.stringify([x.doubanId||x.link,x.title,x.creator,x.publisher,x.translator,x.published,x.year,x.isbn,x.cover]);
+  if(!x.title||seen.has(key))return false;
+  if(x.alias&&!norm(x.title).includes(norm(x.alias.replace(/^A /,''))))return false;
+  if(chinese&&x.source.startsWith('Apple Books')&&!score(x)&&!bookISBN(q))return false;
+  seen.add(key);return true;
+ }).sort((a,b)=>score(b)-score(a)).slice(0,60);
+}
+async function lookupBooks(q,form,out,seq){
+ const current=()=>seq===lookupSeq&&$('#editor')===form&&$('#modal').open;
+ const key=JSON.stringify([!!cloudSession,cloudSession?.user?.id,q]);
+ let cached=bookCache.get(key);
+ if(!cached||Date.now()-cached.time>45000){
+  cached={time:Date.now(),jobs:bookJobs(q)};
+  if(bookCache.size>=12)bookCache.delete(bookCache.keys().next().value);
+  bookCache.set(key,cached);
+ }
+ const rows=[],grid=document.createElement('div'),buttons=new Map();
+ grid.className='lookup-grid';
+ await Promise.allSettled(cached.jobs.map(async job=>{
+  const batch=await job;
+  if(!current()||!batch.length)return;
+  rows.push(...batch);
+  const items=rankedBooks(rows,q);
+  if(!grid.isConnected)out.replaceChildren(grid);
+  items.forEach((x,i)=>{
+   let b=buttons.get(x);
+   if(!b){
+    b=document.createElement('button');b.type='button';
+    b.title=[x.title,x.creator,x.translator&&'译者 '+x.translator,x.publisher,x.published||x.year,x.isbn,x.source].filter(Boolean).join(' · ');
+    b.innerHTML=bookImage(x)+`<strong>${esc(x.title)}</strong><small>${esc(x.creator)}</small>`;
+    b.onclick=()=>{
+     if(!current())return;
+     lookupSeq++;
+     const img=b.querySelector('img');
+     const cover=img?.naturalWidth?img.src:x.cover;
+     for(const k of ['title','creator','cover','link','year','genre','runtime','language','description','publisher','translator','isbn','published']){
+      if(form.elements[k])form.elements[k].value=(k==='cover'?cover:x[k])||'';
+     }
+     out.innerHTML=`<div class="book-choice">${bookImage({...x,cover},true)}<span>${esc(b.title)}<br>可手动上传封面</span></div>`;
+     out.scrollTop=0;
+    };
+    buttons.set(x,b);
+   }
+   if(grid.children[i]!==b)grid.insertBefore(b,grid.children[i]||null);
+  });
+  while(grid.children.length>items.length)grid.lastChild.remove();
+ }));
+ if(current()&&!grid.childElementCount){
+  bookCache.delete(key);
+  out.textContent='暂无可用结果，请尝试书名、作者、出版社或 ISBN，或手动上传封面。';
+ }
 }
 async function lookupWork(){
  const form=$('#editor'),out=$('#lookupResults'),q=$('#lookupQuery').value.trim(),cat=form.elements.cat.value,seq=++lookupSeq;
  if(!q){out.textContent='请输入作品名称。';return}
  out.textContent='正在查找作品与封面…';
  try{
- let items=[];const extra=cat==='books'?Promise.resolve([]):extraCatalog(cat,q).catch(()=>[]);
- try{if(cat==='books'){
- items=await bookSearch(q);
- }else if(cat==='films'||cat==='music'){
+ if(cat==='books')return lookupBooks(q,form,out,seq);
+ let items=[];const extra=extraCatalog(cat,q).catch(()=>[]);
+ try{if(cat==='films'||cat==='music'){
  const entity=cat==='music'?'album':'movie';
  const wikiPromise=cat==='films'?wikiFilms(q).catch(()=>[]):Promise.resolve([]);
  const results=await Promise.allSettled(['CN','US','JP','HK','TW'].map(country=>new Promise((resolve,reject)=>{const cb='yoinLookup'+Math.random().toString(36).slice(2),script=document.createElement('script');let timer;function cleanup(){clearTimeout(timer);script.remove();delete window[cb]}window[cb]=j=>{cleanup();resolve(j.results||[])};script.onerror=()=>{cleanup();reject(Error('网络错误'))};timer=setTimeout(()=>{cleanup();reject(Error('请求超时'))},12000);script.src='https://itunes.apple.com/search?'+new URLSearchParams({term:q,country,entity,limit:'12',callback:cb});document.head.appendChild(script)})));
@@ -128,15 +248,15 @@ async function lookupWork(){
  if(cat==='films')items=[...wiki,...items];
  }else{out.textContent='此栏目暂不支持联网检索，请手动填写或上传封面。';return}
  }catch(e){if(cat==='books')throw e;items=[];}
- const more=await extra;items=[...more,...items];const seenAll=new Set();items=items.filter(x=>{const k=(cat==='books'?(x.doubanId?'douban:'+x.doubanId:(x.isbn||[x.title,x.creator,x.publisher,x.year,x.cover].join('|'))):(x.title+'|'+(x.year||''))).toLowerCase();if(seenAll.has(k))return false;seenAll.add(k);return true});
+ const more=await extra;items=[...more,...items];const seenAll=new Set();items=items.filter(x=>{const k=(x.title+'|'+(x.year||'')).toLowerCase();if(seenAll.has(k))return false;seenAll.add(k);return true});
  if(seq!==lookupSeq||$('#editor')!==form)return;
- if(cat==='books'&&/[\u3400-\u9fff]/.test(q)){const score=x=> (x.source==='Douban Books'?1000:0)+(x.title===q?100:x.title.includes(q)?70:0)+(/^(zh|chi|zho)/i.test(x.language||'')?30:0)+(/[\u3400-\u9fff]/.test(x.title)?15:0)+(x.publisher?5:0);items.sort((a,b)=>score(b)-score(a));}items=items.slice(0,24);out.innerHTML='';if(!items.length){out.textContent='没有找到作品，试试原文名或英文名，也可手动上传。';return}
+ items=items.slice(0,24);out.innerHTML='';if(!items.length){out.textContent='没有找到作品，试试原文名或英文名，也可手动上传。';return}
  const grid=document.createElement('div');grid.className='lookup-grid';out.append(grid);
  for(const x of items){const b=document.createElement('button');b.type='button';b.title=[x.title,x.creator,x.publisher,x.year,x.isbn].filter(Boolean).join(' · ');b.innerHTML=(x.cover?`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(x.cover)}" alt="${esc(x.title)}" onerror="this.outerHTML='<div class=&quot;lookup-placeholder&quot;>No cover</div>'">`:'<div class="lookup-placeholder">No cover</div>')+`<strong>${esc(x.title)}</strong><small>${esc(x.creator||'')}</small>`;b.onclick=()=>{form.elements.title.value=x.title;form.elements.creator.value=x.creator||'';form.elements.cover.value=x.cover||'';form.elements.link.value=x.link||'';for(const k of ['year','genre','runtime','language','description','publisher','translator','isbn','published'])if(form.elements[k])form.elements[k].value=x[k]||'';out.innerHTML=x.cover?`<img class="preview-cover" referrerpolicy="no-referrer" src="${esc(x.cover)}" alt="封面预览">` : '';out.append(document.createTextNode(' 已选中：'+x.title+'。可继续填写私人笔记。'))};grid.append(b)}
  }catch(e){if(seq===lookupSeq&&$('#editor')===form)out.textContent='搜索失败：'+e.message+'。请检查网络，或手动上传封面。'}
 }
 const statusLabel=s=>({'想体验':'Wishlist','进行中':'In Progress','已完成':'Finished','搁置':'On Hold'}[s]||s);let view='home',month=1;const name=k=>cats.find(c=>c[0]===k)?.[2]||'';function save(){try{localStorage.setItem('yoin-journal-v2',JSON.stringify(db));$('#notice').textContent='已保存到此浏览器。';syncMeta.dirty=true;persistMeta();if(cloudReady)cloudPush()}catch{$('#notice').textContent='本地保存失败，请立即导出备份。'}}function go(v,m){view=v;if(m!==undefined)month=m;render();window.scrollTo(0,0)}function nav(){document.querySelectorAll('.mobilebar button').forEach((b,i)=>{const selected=['home','index',null,'issues','settings'][i]===view||(i===3&&view==='issue');b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}); $('#nav').innerHTML=[['home','YOIN'],...cats.map(c=>[c[0],c[1]]),['issues','Issues'],['index','Index'],['settings','Settings']].map(c=>`<button class="${view===c[0]?'active':''}" onclick="go('${c[0]}')">${c[1]}</button>`).join('')}
-function cards(arr){return arr.length?`<div class="grid">${arr.map(x=>`<article class="entry" tabindex="0" onclick="detail('${esc(x.id)}')" onkeydown="if(event.key==='Enter')this.click()"><div class="cover">${/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?`<img referrerpolicy="no-referrer" src="${esc(x.cover)}" alt="${esc(x.title)}" onerror="this.replaceWith(document.createTextNode(this.alt))">`:esc(x.title)}</div><small>${name(x.cat)} / ${esc(x.date)}</small><h3>${esc(x.title)}</h3><div>${esc(x.creator)}${x.year?' · '+esc(x.year):''}</div><div class="muted">${esc(statusLabel(x.status))} ${'★'.repeat(Math.max(0,Math.min(5,Number(x.rating)||0)))}</div></article>`).join('')}</div>`:'<div class="empty">A page waiting to be written.<br><span class="muted">这一页等待你的故事。</span></div>'}
+function cards(arr){return arr.length?`<div class="grid">${arr.map(x=>`<article class="entry" tabindex="0" onclick="detail('${esc(x.id)}')" onkeydown="if(event.key==='Enter')this.click()"><div class="cover">${x.cat==='books'?bookImage(x):/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?`<img referrerpolicy="no-referrer" src="${esc(x.cover)}" alt="${esc(x.title)}" onerror="this.replaceWith(document.createTextNode(this.alt))">`:esc(x.title)}</div><small>${name(x.cat)} / ${esc(x.date)}</small><h3>${esc(x.title)}</h3><div>${esc(x.creator)}${x.year?' · '+esc(x.year):''}</div><div class="muted">${esc(statusLabel(x.status))} ${'★'.repeat(Math.max(0,Math.min(5,Number(x.rating)||0)))}</div></article>`).join('')}</div>`:'<div class="empty">A page waiting to be written.<br><span class="muted">这一页等待你的故事。</span></div>'}
 
 const cloudURL='https://qfdbfkrfssckzpccitlp.supabase.co', cloudKey='sb_publishable_vn38NrtNENEDbIPG2eEM4w_IHAuawKy';
 let cloudSession=null, cloudVersion=null, cloudReady=false, cloudBusy=false, cloudDirty=false;
@@ -167,5 +287,18 @@ async function cloudPush(manual=false){if(!cloudSession){if(manual)cloudLogin();
 function cloudLogout(){if(cloudBusy)return;cloudSession=null;persistSession();cloudReady=false;cloudVersion=null;render();}
 
 function render(){nav();let p=$('#page');if(view==='settings'){p.innerHTML='<h2>Settings.</h2><p>私人档案 / 数据管理</p><div class="line"><span>导出 JSON 备份</span><button onclick="backup()">导出</button></div><div class="line"><span>恢复备份</span><button onclick="document.getElementById(\'import\').click()">导入</button></div>'+cloudPanel()+'<div class="line"><span>TMDB 电影数据库</span><button onclick="configureTMDB()">配置 Token</button></div><p>电影资料来源包括 TMDB、Wikidata 与 Apple。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';return}if(view==='home'){p.innerHTML=`<h1 class="home-masthead">YOIN.</h1><div class="line"><span>Independent Cultural Journal</span><small>Dec 2026 – Dec 2027</small></div><div class="spread"><div class="home-cover"><div class="motion-cover"><img src="./cover.webp.png" alt="Things that stay with me. Read, watch, listen, live." width="1648" height="928"></div><div class="editorial-note"><small>THE ART OF NOTICING / 001</small><strong>Life is a<br><span>collection.</span></strong><small>READ · WATCH · LISTEN · LIVE</small></div></div><div class="toc"><small>TABLE OF CONTENTS</small><h2>Contents.</h2>${cats.map((c,i)=>`<button onclick="go('${c[0]}')"><span>0${i+1}　${c[1]}</span><span>${c[2]}</span></button>`).join('')}<button onclick="go('issues')">07　Monthly Issues <span>Issues</span></button><button onclick="go('index')">08　Index <span>Annual Index</span></button></div></div><div class="line"><h3>Recent entries</h3><button onclick="edit()">+ New Entry</button></div>${cards(sorted(db.entries).slice(0,5))}`;return}if(view==='issues'){p.innerHTML=`<h2>Monthly Issues.</h2><p>从2026年12月创刊号开始，记录十三个月。</p><div class="grid">${Array.from({length:13},(_,i)=>`<div class="issue" onclick="go('issue',${i})"><small>ISSUE ${String(i).padStart(3,'0')}</small><br><b>${String(i).padStart(2,'0')}</b><h3>${new Date(2027,i-1,1).toLocaleString('en',{month:'long'})}</h3><p>${esc(db.issues[i]?.title||'Untitled')} · ${monthly(i).length} entries</p></div>`).join('')}</div>`;return}if(view==='issue'){let x=db.issues[month]||{};p.innerHTML=`<div class="line"><button onclick="go('issues')">← Issues</button><div><button onclick="issueEdit()">Edit Issue</button> <button onclick="print()">Print / PDF</button></div></div><h1 style="font-size:clamp(70px,15vw,160px)">YOIN.</h1><div class="line"><small>ISSUE ${String(month).padStart(3,'0')} / ${month===0?2026:2027}</small><small>${new Date(2027,month-1,1).toLocaleString('en',{month:'long'})}</small></div><h2>${esc(x.title||'Untitled.')}</h2>${/^https?:\/\//i.test(x.cover||'')?`<img style="width:100%;max-height:480px;object-fit:cover" src="${esc(x.cover)}">`:''}<p class="prose">${esc(x.text||'本月卷首语尚未填写。')}</p>${cats.map(c=>{let a=monthly(month).filter(e=>e.cat===c[0]);return a.length?`<div class="line"><h3>${c[1]}</h3><small>${a.length} ENTRIES</small></div>${cards(a)}`:''}).join('')||cards([])}`;return}let all=view==='index',c=cats.find(c=>c[0]===view);p.innerHTML=`<small>YOIN / 2027 ARCHIVE</small><h2>${all?'Annual Index.':c[1]+'.'}</h2><p>${all?'DEC 2026 – DEC 2027 / Annual Index':c[2]}</p>${all?`<div class="stats">${cats.map(c=>`<div><b>${db.entries.filter(e=>e.cat===c[0]&&e.date>='2026-12-01'&&e.date<='2027-12-31').length}</b>${c[2]}</div>`).join('')}</div>`:''}<div class="toolbar"><input id="search" placeholder="Search works, creators, tags"><select id="filter" style="width:auto"><option value="">All Statuses</option>${['想体验','进行中','已完成','搁置'].map(s=>`<option value="${s}">${statusLabel(s)}</option>`).join('')}</select><button class="primary" onclick="edit()">+ New Entry</button></div><div id="results"></div>`;let update=()=>{let q=$('#search').value.toLowerCase(),s=$('#filter').value;$('#results').innerHTML=cards(sorted(db.entries.filter(e=>(all?(e.date>='2026-12-01'&&e.date<='2027-12-31'):e.cat===view)&&(!s||e.status===s)&&[e.title,e.creator,e.tags,e.notes].join(' ').toLowerCase().includes(q))))};$('#search').oninput=update;$('#filter').onchange=update;update()}
-const sorted=a=>[...a].sort((a,b)=>b.date.localeCompare(a.date));const monthly=m=>sorted(db.entries.filter(e=>e.date.startsWith(m===0?'2026-12':'2027-'+String(m).padStart(2,'0'))));function show(html){$('#modal').innerHTML='<div class="modal-head"><small>YOIN / ARCHIVE</small><button type="button" aria-label="关闭" onclick="closeModal()">×</button></div>'+html;$('#modal').showModal();$('#modal').scrollTop=0}function closeModal(){$('#modal').close()}function field(n,l,v='',type='text'){return `<label>${l}<input name="${n}" type="${type}" value="${esc(v)}"></label>`}function area(n,l,v=''){return `<label class="wide">${l}<textarea name="${n}">${esc(v)}</textarea></label>`}function edit(id,chosen){if(!id&&!chosen){if($('#modal').open)closeModal();show(`<h2>New entry.</h2><p>选择你想记录的作品类型。</p><div class="type-grid">${cats.map(c=>`<button onclick="edit(null,'${c[0]}')">${c[2]}<small>${c[1]}</small></button>`).join('')}</div>`);return}let x=db.entries.find(e=>e.id===id)||{cat:chosen||'books',date:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),status:'已完成'};if($('#modal').open)closeModal();show(`<h2>${id?'Edit':'New entry'}.</h2><form id="editor"><section class="lookup"><small>FIND A WORK</small><div class="toolbar"><input id="lookupQuery" placeholder="作品名、作者或 ISBN"><button type="button" onclick="lookupWork()">Search</button></div><div id="lookupResults" class="muted" aria-live="polite">根据下方所选栏目搜索，点击封面自动填入资料。</div></section><div class="fields"><label>栏目<select name="cat">${cats.map(c=>`<option value="${c[0]}" ${x.cat===c[0]?'selected':''}>${c[2]}</option>`).join('')}</select></label><label>状态<select name="status">${['想体验','进行中','已完成','搁置'].map(s=>`<option value="${s}" ${x.status===s?'selected':''}>${statusLabel(s)}</option>`).join('')}</select></label><label class="wide">标题<input required name="title" value="${esc(x.title)}"></label>${field('creator','Creator',x.creator)}${field('year','发行 / 出版年份',x.year)}${x.cat==='books'?field('translator','译者',x.translator)+field('publisher','出版社',x.publisher)+field('isbn','ISBN',x.isbn)+field('published','出版日期',x.published):''}${field('genre','作品类型',x.genre)}${field('runtime','片长（分钟，仅影视）',x.runtime,'number')}${field('date','记录日期',x.date,'date')}${field('region','国家 / 地区',x.region)}${field('language','语言',x.language)}${field('tags','私人标签',x.tags)}<label>评分<select name="rating">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${Number(x.rating||0)===n?'selected':''}>${n||'不评分'}</option>`).join('')}</select></label>${field('cover','封面图片网址',x.cover?.startsWith('data:')?'':x.cover)}<label>或上传封面<input type="file" id="coverfile" accept="image/png,image/jpeg,image/webp,image/gif"></label>${field('link','Link',x.link)}${area('notes','Personal Notes',x.notes)}</div><details class="record-extra"><summary>More Notes (Optional)</summary>${area('description','作品简介（资料来源）',x.description)}${area('first','初印象',x.first)}${area('fragment','喜欢的片段 / 摘抄',x.fragment)}${area('context','当时的生活',x.context)}</details><div class="modal-actions"><button type="button" onclick="closeModal()">Cancel</button><button class="primary">Save</button></div></form>`);let lookupTimer;$('#lookupQuery').oninput=()=>{clearTimeout(lookupTimer);lookupSeq++;if($('#lookupQuery').value.trim().length)lookupTimer=setTimeout(()=>{if($('#editor')&&$('#modal').open)lookupWork()},700)};$('#editor').elements.cat.onchange=()=>{clearTimeout(lookupTimer);lookupSeq++;if($('#lookupQuery').value.trim())lookupWork()};$('#lookupQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(lookupTimer);lookupWork()}};$('#editor').onsubmit=async e=>{e.preventDefault();let a=Object.fromEntries(new FormData(e.target));if(!a.date){alert('请选择日期');return}let f=$('#coverfile').files[0];if(f){if(f.size>1500000){alert('请使用小于1.5MB的图片');return}a.cover=await new Promise(r=>{let reader=new FileReader();reader.onload=()=>r(reader.result);reader.readAsDataURL(f)})}else if(!a.cover&&x.cover?.startsWith('data:'))a.cover=x.cover;a.id=id||crypto.randomUUID();db.entries=db.entries.filter(e=>e.id!==a.id).concat(a);save();closeModal();render()}}
-function detail(id){let x=db.entries.find(e=>e.id===id);if(!x)return;show(`<small>${name(x.cat)} / ${esc(x.date)}</small><h2>${esc(x.title)}</h2><div class="detail-spread"><div class="cover">${/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?`<img referrerpolicy="no-referrer" src="${esc(x.cover)}" alt="${esc(x.title)}">`:esc(x.title)}</div><div><small>WORK INFORMATION</small><p>${[x.creator,x.year,x.region,x.language,x.genre,x.runtime?x.runtime+' min':''].filter(Boolean).map(esc).join(' · ')}</p><p class="prose">${esc(x.description)}</p></div></div><p>${esc(statusLabel(x.status))} / ${esc(x.tags)}</p>${[['first','初印象'],['fragment','Favorite Fragment'],['notes','Personal Notes'],['context','Life Context']].map(([k,l])=>x[k]?`<h3>${l}</h3><p class="prose">${esc(x[k])}</p>`:'').join('')}${/^https?:\/\//i.test(x.link||'')?`<p><a href="${esc(x.link)}" target="_blank" rel="noopener">作品链接</a></p>`:''}<button onclick="closeModal()">关闭</button> <button onclick="edit('${id}')">编辑</button> <button onclick="removeEntry('${id}')">删除</button>`)}function removeEntry(id){if(confirm('删除此记录？')){db.entries=db.entries.filter(e=>e.id!==id);save();closeModal();render()}}function letter(){show(`<h2>Editor's Letter.</h2><form id="letterform">${area('text','卷首语',db.letter)}<button class="primary">Save</button></form>`);$('#letterform').onsubmit=e=>{e.preventDefault();db.letter=new FormData(e.target).get('text');save();closeModal();render()}}function issueEdit(){let x=db.issues[month]||{};show(`<h2>Edit Issue.</h2><form id="issueform">${field('title','本期主题',x.title)}${field('cover','封面网址',x.cover)}${area('text','本期卷首语',x.text)}<button class="primary">Save</button></form>`);$('#issueform').onsubmit=e=>{e.preventDefault();db.issues[month]=Object.fromEntries(new FormData(e.target));save();closeModal();render()}}function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.download='YOIN-2027-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}$('#import').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x.entries)||!x.entries.every(a=>typeof a.title==='string'&&typeof a.date==='string'&&cats.some(c=>c[0]===a.cat)))throw Error();if(confirm('导入将替换当前档案，建议先导出备份。继续？')){db={entries:x.entries.map(a=>({...a,id:crypto.randomUUID()})),issues:x.issues||{},letter:x.letter||''};save();render()}}catch{alert('无法读取备份文件')}e.target.value=''};render();cloudAuto();window.addEventListener('focus',cloudAuto);window.addEventListener('online',cloudAuto);</script><script>if('serviceWorker' in navigator && location.protocol==='https:'){navigator.serviceWorker.register('./sw.js').catch(console.warn)}</script><script>(()=>{const page=document.querySelector('#page');if(!page)return;const seen=new WeakSet();const io='IntersectionObserver'in window?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){e.target.classList.add('motion-enter');io.unobserve(e.target)}},{threshold:.12}):null;function scan(){page.querySelectorAll('.entry,.editorial-note,.issue').forEach(el=>{if(!seen.has(el)){seen.add(el);io?.observe(el)}})}new MutationObserver(scan).observe(page,{childList:true,subtree:true});scan();page.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const el=e.target.closest('.motion-cover');if(!el)return;const b=el.getBoundingClientRect();el.style.setProperty('--mx',(e.clientX-b.left)+'px');el.style.setProperty('--my',(e.clientY-b.top)+'px')},{passive:true})})();</script></html>
+const sorted=a=>[...a].sort((a,b)=>b.date.localeCompare(a.date));const monthly=m=>sorted(db.entries.filter(e=>e.date.startsWith(m===0?'2026-12':'2027-'+String(m).padStart(2,'0'))));function show(html){$('#modal').innerHTML='<div class="modal-head"><small>YOIN / ARCHIVE</small><button type="button" aria-label="关闭" onclick="closeModal()">×</button></div>'+html;$('#modal').showModal();$('#modal').scrollTop=0}function closeModal(){$('#modal').close()}function field(n,l,v='',type='text'){return `<label>${l}<input name="${n}" type="${type}" value="${esc(v)}"></label>`}function area(n,l,v=''){return `<label class="wide">${l}<textarea name="${n}">${esc(v)}</textarea></label>`}function edit(id,chosen){if(!id&&!chosen){if($('#modal').open)closeModal();show(`<h2>New entry.</h2><p>选择你想记录的作品类型。</p><div class="type-grid">${cats.map(c=>`<button onclick="edit(null,'${c[0]}')">${c[2]}<small>${c[1]}</small></button>`).join('')}</div>`);return}let x=db.entries.find(e=>e.id===id)||{cat:chosen||'books',date:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),status:'已完成'};if($('#modal').open)closeModal();show(`<h2>${id?'Edit':'New entry'}.</h2><form id="editor"><section class="lookup"><small>FIND A WORK</small><div class="toolbar"><input id="lookupQuery" placeholder="作品名、作者或 ISBN"><button type="button" onclick="lookupWork()">Search</button></div><div id="lookupResults" class="muted" aria-live="polite">根据下方所选栏目搜索，点击封面自动填入资料。</div></section><div class="fields"><label>栏目<select name="cat">${cats.map(c=>`<option value="${c[0]}" ${x.cat===c[0]?'selected':''}>${c[2]}</option>`).join('')}</select></label><label>状态<select name="status">${['想体验','进行中','已完成','搁置'].map(s=>`<option value="${s}" ${x.status===s?'selected':''}>${statusLabel(s)}</option>`).join('')}</select></label><label class="wide">标题<input required name="title" value="${esc(x.title)}"></label>${field('creator','Creator',x.creator)}${field('year','发行 / 出版年份',x.year)}${x.cat==='books'?field('translator','译者',x.translator)+field('publisher','出版社',x.publisher)+field('isbn','ISBN',x.isbn)+field('published','出版日期',x.published):''}${field('genre','作品类型',x.genre)}${field('runtime','片长（分钟，仅影视）',x.runtime,'number')}${field('date','记录日期',x.date,'date')}${field('region','国家 / 地区',x.region)}${field('language','语言',x.language)}${field('tags','私人标签',x.tags)}<label>评分<select name="rating">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${Number(x.rating||0)===n?'selected':''}>${n||'不评分'}</option>`).join('')}</select></label>${field('cover','封面图片网址',x.cover?.startsWith('data:')?'':x.cover)}<label>或上传封面<input type="file" id="coverfile" accept="image/png,image/jpeg,image/webp,image/gif"></label>${field('link','Link',x.link)}${area('notes','Personal Notes',x.notes)}</div><details class="record-extra"><summary>More Notes (Optional)</summary>${area('description','作品简介（资料来源）',x.description)}${area('first','初印象',x.first)}${area('fragment','喜欢的片段 / 摘抄',x.fragment)}${area('context','当时的生活',x.context)}</details><div class="modal-actions"><button type="button" onclick="closeModal()">Cancel</button><button class="primary">Save</button></div></form>`);const editor=$('#editor');
+ const body=document.createElement('div');
+ body.className='book-body';
+ editor.prepend(body);
+ while(body.nextElementSibling&&!body.nextElementSibling.matches('.modal-actions'))body.append(body.nextElementSibling);
+ function layout(){
+  const books=editor.elements.cat.value==='books';
+  editor.classList.toggle('book-editor',books);
+  $('#lookupQuery').placeholder=books?'书名、作者、出版社或 ISBN':'作品名、作者或 ISBN';
+ }
+ layout();
+ let lookupTimer;
+ editor.querySelector('.lookup button').onclick=()=>{clearTimeout(lookupTimer);lookupWork()};
+ $('#lookupQuery').oninput=e=>{clearTimeout(lookupTimer);if(e.isComposing)return;lookupSeq++;if(editor.classList.contains('book-editor'))$('#lookupResults').replaceChildren();if($('#lookupQuery').value.trim().length)lookupTimer=setTimeout(()=>{if($('#editor')===editor&&$('#modal').open)lookupWork()},700)};$('#editor').elements.cat.onchange=()=>{layout();clearTimeout(lookupTimer);lookupSeq++;if($('#lookupQuery').value.trim())lookupWork()};$('#lookupQuery').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();clearTimeout(lookupTimer);lookupWork()}};$('#editor').onsubmit=async e=>{e.preventDefault();let a=Object.fromEntries(new FormData(e.target));if(a.cat==='books'&&/^blob:/i.test(a.cover.trim())&&!$('#coverfile').files.length){alert('请上传封面文件或使用永久网址');return}if(!a.date){alert('请选择日期');return}let f=$('#coverfile').files[0];if(f){if(f.size>1500000){alert('请使用小于1.5MB的图片');return}a.cover=await new Promise(r=>{let reader=new FileReader();reader.onload=()=>r(reader.result);reader.readAsDataURL(f)})}else if(!a.cover&&x.cover?.startsWith('data:'))a.cover=x.cover;a.id=id||crypto.randomUUID();db.entries=db.entries.filter(e=>e.id!==a.id).concat(a);save();closeModal();render()}}
+function detail(id){let x=db.entries.find(e=>e.id===id);if(!x)return;show(`<small>${name(x.cat)} / ${esc(x.date)}</small><h2>${esc(x.title)}</h2><div class="detail-spread"><div class="cover">${x.cat==='books'?bookImage(x):/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?`<img referrerpolicy="no-referrer" src="${esc(x.cover)}" alt="${esc(x.title)}">`:esc(x.title)}</div><div><small>WORK INFORMATION</small><p>${[x.creator,x.year,x.region,x.language,x.genre,x.runtime?x.runtime+' min':''].filter(Boolean).map(esc).join(' · ')}</p><p class="prose">${esc(x.description)}</p></div></div><p>${esc(statusLabel(x.status))} / ${esc(x.tags)}</p>${[['first','初印象'],['fragment','Favorite Fragment'],['notes','Personal Notes'],['context','Life Context']].map(([k,l])=>x[k]?`<h3>${l}</h3><p class="prose">${esc(x[k])}</p>`:'').join('')}${/^https?:\/\//i.test(x.link||'')?`<p><a href="${esc(x.link)}" target="_blank" rel="noopener">作品链接</a></p>`:''}<button onclick="closeModal()">关闭</button> <button onclick="edit('${id}')">编辑</button> <button onclick="removeEntry('${id}')">删除</button>`)}function removeEntry(id){if(confirm('删除此记录？')){db.entries=db.entries.filter(e=>e.id!==id);save();closeModal();render()}}function letter(){show(`<h2>Editor's Letter.</h2><form id="letterform">${area('text','卷首语',db.letter)}<button class="primary">Save</button></form>`);$('#letterform').onsubmit=e=>{e.preventDefault();db.letter=new FormData(e.target).get('text');save();closeModal();render()}}function issueEdit(){let x=db.issues[month]||{};show(`<h2>Edit Issue.</h2><form id="issueform">${field('title','本期主题',x.title)}${field('cover','封面网址',x.cover)}${area('text','本期卷首语',x.text)}<button class="primary">Save</button></form>`);$('#issueform').onsubmit=e=>{e.preventDefault();db.issues[month]=Object.fromEntries(new FormData(e.target));save();closeModal();render()}}function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));a.download='YOIN-2027-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}$('#import').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x.entries)||!x.entries.every(a=>typeof a.title==='string'&&typeof a.date==='string'&&cats.some(c=>c[0]===a.cat)))throw Error();if(confirm('导入将替换当前档案，建议先导出备份。继续？')){db={entries:x.entries.map(a=>({...a,id:crypto.randomUUID()})),issues:x.issues||{},letter:x.letter||''};save();render()}}catch{alert('无法读取备份文件')}e.target.value=''};render();cloudAuto();window.addEventListener('focus',cloudAuto);window.addEventListener('online',cloudAuto);</script><script>if('serviceWorker' in navigator && location.protocol==='https:'){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(console.warn)}</script><script>(()=>{const page=document.querySelector('#page');if(!page)return;const seen=new WeakSet();const io='IntersectionObserver'in window?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){e.target.classList.add('motion-enter');io.unobserve(e.target)}},{threshold:.12}):null;function scan(){page.querySelectorAll('.entry,.editorial-note,.issue').forEach(el=>{if(!seen.has(el)){seen.add(el);io?.observe(el)}})}new MutationObserver(scan).observe(page,{childList:true,subtree:true});scan();page.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const el=e.target.closest('.motion-cover');if(!el)return;const b=el.getBoundingClientRect();el.style.setProperty('--mx',(e.clientX-b.left)+'px');el.style.setProperty('--my',(e.clientY-b.top)+'px')},{passive:true})})();</script></html>
