@@ -11,7 +11,7 @@ const current=()=>state.editions.find(e=>e.week===shanghaiWeek().week);
 const safeUrl=v=>/^https:\/\//i.test(v||'')?esc(v):'';
 const issueName=e=>'Nº '+String(e.number).padStart(3,'0')+' · '+e.week+' — '+e.end;
 const btn=(action,text,value='',disabled=false)=>`<button type="button" data-discovery="${action}" data-value="${esc(value)}" ${disabled?'disabled':''}>${text}</button>`;
-const cover=x=>`<div class="pick-art ${x.cat==='music'?'square':''}">${bookImage({...x,cover:safeUrl(x.cover)?x.cover:''})}</div>`;
+const cover=x=>`<div class="pick-art ${x.cat==='music'?'square':''}">${bookImage({...x,source:'Discovery',cover:safeUrl(x.cover)?x.cover:''})}</div>`;
 function match(x){return db.entries.find(a=>sameWork(a,x))}
 function feedbackFor(e,x){return state.feedback.find(f=>f.week===e.week&&f.cat===x.cat)?.choice}
 function edition(e){

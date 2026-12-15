@@ -417,6 +417,8 @@ main>header{padding-block:5px}
 .pick-art.square{aspect-ratio:1}
 #weeklyPreview .pick-art img,.pick-art>*{display:block;width:100%;height:100%;object-fit:contain}
 .pick-art .book-blank{display:grid}
+#art book-fallback,.lookup-grid book-fallback{width:100%;height:auto;aspect-ratio:2/3}
+.pick:has(img[data-recovered="other"]) .pick-copy h5::after{content:'其他版本封面';display:block;font:11px Arial,sans-serif;color:#666;letter-spacing:0;margin-top:4px}
 .preview-trio .square{margin-bottom:calc(50% + 10px)}
 .discovery h4{font:italic clamp(32px,4.8vw,64px)/1.06 Georgia,serif;margin:10px 0 20px;letter-spacing:-.04em;overflow-wrap:anywhere}
 .pick{border-top:1px solid;padding:10px 0;min-width:0}
@@ -453,7 +455,7 @@ main>header{padding-block:5px}
  .preview-trio{gap:8px;font-size:13px}
  .discovery small,#weeklyPreview small{letter-spacing:.06em;font-size:10px}
 }
-</style><main><header><small>Independent cultural journal</small><nav id="nav" aria-label="Main"></nav><div class="mast-info"><small>Vol. 01 / 2027</small><button id="settingsLink" data-main="settings" aria-label="Settings" onclick="go('settings')">Settings</button></div></header><nav id="collections" aria-label="作品分类"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><input hidden type="file" id="import" accept=".json"></footer><p class="muted" id="notice"></p></main><dialog id="modal"></dialog><script type="module" src="./discovery.js"></script><script>
+</style><main><header><small>Independent cultural journal</small><nav id="nav" aria-label="Main"></nav><div class="mast-info"><small>Vol. 01 / 2027</small><button id="settingsLink" data-main="settings" aria-label="Settings" onclick="go('settings')">Settings</button></div></header><nav id="collections" aria-label="作品分类"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><input hidden type="file" id="import" accept=".json"></footer><p class="muted" id="notice"></p></main><dialog id="modal"></dialog><script defer src="./book-covers.js"></script><script type="module" src="./discovery.js"></script><script>
 const cats=[['books','Reading Room','阅读室'],['films','Cinema','放映室'],['music','Listening Room','聆听室'],['games','Playground','游戏室'],['stage','On Stage','剧场'],['notes','Marginalia','随笔与摘抄']];const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let db={entries:[],issues:{},letter:''};try{let x=JSON.parse(localStorage.getItem('yoin-journal-v2'));if(x&&Array.isArray(x.entries))db=x}catch{}
 let lookupSeq=0;
 async function wikiFilms(q){
@@ -500,18 +502,24 @@ function bookISBN(value){
  return /^(?:\d{13}|\d{9}[\dXx])$/.test(n)?n:'';
 }
 const blankBook='<span class="book-blank" role="img" aria-label="暂无封面">NO COVER</span>';
+function missingBookArt(data){
+ return data?`<book-fallback class="book-blank" role="img" aria-label="暂无封面" data-lookup="${esc(data)}">NO COVER</book-fallback>`:blankBook;
+}
 function bookImage(x,preview=false){
  const isbn=bookISBN(x.isbn);
  const backup=isbn?'https://covers.openlibrary.org/b/isbn/'+isbn+'-M.jpg?default=false':'';
  const url=/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?x.cover:backup;
- if(!url)return blankBook;
- return `<img class="${preview?'preview-cover':''}" loading="${preview?'eager':'lazy'}" referrerpolicy="no-referrer" src="${esc(url)}" data-backup="${esc(backup===url?'':backup)}" alt="${esc(x.title)}" onerror="nextBookCover(this)">`;
+ const lookup=x.cat==='books'&&x.title&&(x.creator||isbn)&&!/^data:/i.test(url)&&!x.manual
+  ?JSON.stringify({title:String(x.title).slice(0,140),creator:String(x.creator||'').slice(0,100),isbn,preview,link:x.link||'',failed:url,
+    publicBook:!!x.source||/^https?:\/\/(?:book\.douban\.com|openlibrary\.org|books\.google\.[a-z.]+|books\.apple\.com|itunes\.apple\.com)\//i.test(x.link||'')}):'';
+ if(!url)return missingBookArt(lookup);
+ return `<img class="${preview?'preview-cover':''}" loading="${preview?'eager':'lazy'}" referrerpolicy="no-referrer" src="${esc(url)}" data-lookup="${esc(lookup)}" data-backup="${esc(backup===url?'':backup)}" alt="${esc(x.title)}" onerror="nextBookCover(this)">`;
 }
 function nextBookCover(img){
  if(img.dataset.backup){
   img.src=img.dataset.backup;
   img.dataset.backup='';
- }else img.outerHTML=blankBook;
+ }else img.outerHTML=missingBookArt(img.dataset.lookup);
 }
 const bookCache=new Map();
 const bookAliases={'涅朵奇卡':'Netochka Nezvanova','涅托奇卡':'Netochka Nezvanova',
@@ -569,6 +577,7 @@ async function lookupBooks(q,form,out,seq){
  await Promise.allSettled(cached.jobs.map(async job=>{
   const batch=await job;
   if(!current()||!batch.length)return;
+  window.rememberBookArt?.(batch);
   rows.push(...batch);
   const items=rankedBooks(rows,q);
   if(!grid.isConnected)out.replaceChildren(grid);
@@ -577,7 +586,7 @@ async function lookupBooks(q,form,out,seq){
    if(!b){
     b=document.createElement('button');b.type='button';
     b.title=[x.title,x.creator,x.translator&&'译者 '+x.translator,x.publisher,x.published||x.year,x.isbn,x.source].filter(Boolean).join(' · ');
-    b.innerHTML=bookImage(x)+`<strong>${esc(x.title)}</strong><small>${esc(x.creator)}</small>`;
+    b.innerHTML=bookImage({...x,cat:'books'})+`<strong>${esc(x.title)}</strong><small>${esc(x.creator)}</small>`;
     b.onclick=()=>{
      if(!current())return;
      lookupSeq++;
@@ -586,7 +595,7 @@ async function lookupBooks(q,form,out,seq){
      for(const k of ['title','creator','cover','link','year','genre','runtime','language','description','publisher','translator','isbn','published']){
       if(form.elements[k])form.elements[k].value=(k==='cover'?cover:x[k])||'';
      }
-     form.previewCover(b.title);
+     form.previewCover(b.title,img?.dataset.recovered);
     };
     buttons.set(x,b);
    }
@@ -819,7 +828,7 @@ function monthDate(year,month,day){
 const calendar={filter:'',scroll:0};
 function frameImage(x){
  const label=Object.hasOwn(frameLabels,x.cat)?frameLabels[x.cat]:'Work';
- const img=bookImage({title:x.title,cover:x.cover,isbn:x.cat==='books'?x.isbn:''});
+ const img=bookImage(x);
  return `<span class="frame" aria-hidden="true"><span class="initial">${label[0]}.</span>${img}</span>`;
 }
 // Undated entries retain their original slots. Only compare actual creation times.
@@ -1171,9 +1180,22 @@ function edit(id,chosen,recordDate,recommendation){
   tag.value='';drawTags();storeDraft();
  }
  tag.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();addTag()}};
+ let manualURL=false;
+ art.addEventListener('bookart',e=>{
+  const x=e.detail;
+  if(closed||busy||reading||manualURL||localImage||f.cat.value!=='books'||x.title!==f.title.value||
+     x.creator!==f.creator.value||x.isbn!==bookISBN(f.isbn.value))return;
+  $('#coverHint').textContent=e.target.title;
+  if(!previous||!f.cover.value||f.link.value!==previous.link){
+   if(e.target.dataset.recovered==='local'){localImage=e.target.src;f.cover.value=''}
+   else f.cover.value=e.target.src;
+   $('#pickCover').textContent='Replace';
+   if(dirty)storeDraft();
+  }
+ });
  function preview(){
   const cover=localImage||f.cover.value.trim();
-  art.innerHTML=bookImage({cover,title:f.title.value,isbn:f.cat.value==='books'&&!localImage?f.isbn.value:''},true);
+  art.innerHTML=bookImage({cover,cat:f.cat.value,link:f.link.value,creator:f.creator.value,manual:manualURL,title:f.title.value,isbn:f.cat.value==='books'&&!localImage?f.isbn.value:''},true);
   $('#pickCover').textContent=cover?'Replace':'Upload';
  }
  async function upload(image){
@@ -1215,6 +1237,7 @@ function edit(id,chosen,recordDate,recommendation){
   if(!box.hidden)f.cover.focus();
  };
  f.cover.oninput=()=>{
+  manualURL=true;
   revision++;reading=false;submit.disabled=false;localImage='';
   $('#coverHint').textContent='Drop image · Ctrl / ⌘ V';preview();
  };
@@ -1235,7 +1258,10 @@ function edit(id,chosen,recordDate,recommendation){
   query.placeholder=c==='books'?'书名、作者、出版社或 ISBN':'作品名称或创作者';
   preview();
  }
- form.previewCover=label=>{
+ form.previewCover=(label,recovered)=>{
+  if(recovered==='local'){localImage=f.cover.value;f.cover.value=''}
+  manualURL=false;
+  $('#coverHint').textContent=recovered==='other'?'同一作品的其他版本封面':'Drop image · Ctrl / ⌘ V';
   finder(false);preview();storeDraft();
   $('#edition').textContent=f.cat.value==='books'?label:'';
   body.scrollTop=0;

@@ -84,3 +84,9 @@ Node 24 执行 `node --test tests/discovery.test.mjs`。安装测试依赖 `npm 
 中文版本核对增加 Google Books 作为补充，查询仅含候选书名与作者。优先选带封面的核实作品，若封面不可用但作品信息和来源已核实，保留作品并使用现有封面回退。任何类别都没有合格候选时仍不发行。无需变更 SQL 或 Secrets。
 
 音乐候选使用 Apple 区域目录、标题及演奏者别名，古典乐可匹配带乐章编号的完整标题。优先同年版本，最多允许相差一年并保留目录的实际年份。若全部候选均无法经 Apple 验证，则用 MusicBrainz 的 recording 或 release-group 交叉查找，发送的查询仅含候选标题和音乐人。该来源可能限流，未取得封面时保留占位。apple_empty 表示查询无结果，apple_mismatch_artist、apple_mismatch_title、apple_mismatch_year 分别表示结果中存在不同音乐人、标题或年份。它们按查询累计，可能同时出现。更新部署只需替换 discovery 的 index.ts，无需修改 SQL、Secrets 或重置费用保护。
+
+## 缺失书封
+
+由 book-covers.js 在浏览器中补图，无需重发周刊或重新部署函数。原图与 ISBN 回退失效后，按 ISBN 或来源链接复用已有手动图片，并从搜索结果、Google Books、Apple Books 与 Open Library 查找。书名与作者均需匹配，已知跨语言对照可用于寻找其他版本。仅有手填信息、无公开来源且无 ISBN 的档案不主动联网搜图。请求不包含私人笔记、账号令牌或评分。浏览器最多缓存 100 条通过加载检查的公开封面地址，最多 7 天。未获转载授权的第三方图片不重新上传；保存表单时沿用档案的 cover 字段与原同步机制。旧周刊读取时补图，不写回原周刊。
+
+运行 `node --test tests/*.test.mjs` 验证目录匹配、错误作者、域名限制、去重与手动封面优先级。
