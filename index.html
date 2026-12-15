@@ -263,29 +263,21 @@ main>header{padding-block:5px}
 .mast-info{display:flex;align-items:center;gap:14px}
 #settingsLink,#nav button,#collections button{white-space:nowrap;flex-shrink:0;border:0;border-radius:0;background:white;color:#111;font-weight:400}
 #settingsLink{min-height:44px;padding:0 6px}
-#nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:360px;flex:none;padding:0;border:0}
+#nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:366px;flex:none;padding:0;border:0}
 #nav button{width:100%;min-width:0;height:48px;min-height:48px;line-height:1;padding:0;margin:0;font-size:13px}
 #nav .add-record{font-size:28px}
 #nav .add-record,#nav [aria-current],#settingsLink[aria-current],#collections [aria-current]{background:#ef9eb7;color:#111}
-#collections{background:#fff;flex-wrap:nowrap;gap:6px 16px;padding:15px 0;border-bottom:1px solid;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+#collections{display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:8px;padding:5px 0;background:#fff;border-bottom:1px solid;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 #collections::-webkit-scrollbar{display:none}
-#collections .collection-set{display:contents}
-@media(max-width:610px){
- #collections{scroll-snap-type:x mandatory}
- #collections .collection-set{display:flex;flex:0 0 100%;align-items:center;justify-content:space-between;scroll-snap-align:start}
-}
-@media(max-width:350px){
- #collections button[data-cat]{padding-inline:4px}
-}
-#collections button{flex:none;padding:5px 8px;font:inherit}
+#collections .at-edge:not(:focus-visible){opacity:0;pointer-events:none}
+#collections button{flex:0 0 auto;width:max-content;padding:10px;font:inherit;font-weight:700;scroll-snap-align:start}
 @media(hover:hover){
  #collections button:not([aria-current]):hover,#settingsLink:not([aria-current]):hover,#nav button:not([aria-current],.add-record):hover{background:#111;color:white}
 }
 @media(min-width:701px) and (max-width:920px){
- #nav{width:292px}
+ #nav{width:316px}
  main>header small{font-size:9px;letter-spacing:1px}
  main>header,.mast-info{gap:5px}
- #collections{gap:6px 8px}
 }
 .section-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:30px 0 20px}
 .section-heading h2{margin:0;font-size:clamp(44px,7vw,84px);line-height:1.05}
@@ -341,9 +333,8 @@ main>header{padding-block:5px}
  .mast-info{gap:4px;flex:none}
  .frames .period select{padding-right:17px;background-position:right 2px center}
  #settingsLink{padding:0 2px;font-size:13px}
- #collections{gap:8px}
  #collections button{min-height:44px}
- #nav{position:fixed;inset:auto 0 0;z-index:10;width:100%;background:white;border-top:1px solid #191919;padding:5px max(8px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left))}
+ #nav{position:fixed;inset:auto 0 0;z-index:10;width:100%;background:white;border-top:1px solid #191919;padding:5px max(8px,env(safe-area-inset-left),env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom,0px))}
  body:has(#modal[open]) #nav{display:none}
  #archiveCategory,.archive-tools select,.issue-period select,.frames select{border-radius:0;-webkit-appearance:none;appearance:none;background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' stroke='%23111' fill='none'/%3E%3C/svg%3E") no-repeat right 6px center/11px 8px;padding-right:22px}
  .archive-tools input,.issue-period input{border-radius:0;-webkit-appearance:none;appearance:none}
@@ -389,6 +380,16 @@ main>header{padding-block:5px}
 }
 @media print{
  #nav,#collections,.issue-shelf,.issue-period,#page:has(.issue-page)>.section-heading,#page:has(.issue-page)>.subnav{display:none!important}
+}
+/* Discover */
+.discovery{border-top:3px solid;margin-bottom:36px}
+.discovery section{display:grid;grid-template-columns:54px minmax(0,1fr) minmax(0,1fr);align-items:baseline;gap:18px;padding:32px 0;border-bottom:1px solid}
+.discovery small{font:italic 19px Georgia,serif;letter-spacing:0;text-decoration:underline 4px #ef9eb7;text-underline-offset:5px}
+.discovery h3{margin:0;font-size:clamp(25px,3.4vw,45px);letter-spacing:-.045em;line-height:1.16}
+.discovery p{margin:0;color:#555;line-height:1.75}
+@media(max-width:700px){
+ .discovery section{grid-template-columns:32px minmax(0,1fr);padding:20px 0;gap:8px 10px}
+ .discovery p{grid-column:2}
 }
 </style><main><header><small>Independent cultural journal</small><nav id="nav" aria-label="Main"></nav><div class="mast-info"><small>Vol. 01 / 2027</small><button id="settingsLink" data-main="settings" aria-label="Settings" onclick="go('settings')">Settings</button></div></header><nav id="collections" aria-label="作品分类"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><input hidden type="file" id="import" accept=".json"></footer><p class="muted" id="notice"></p></main><dialog id="modal"></dialog><script>
 const cats=[['books','Reading Room','阅读室'],['films','Cinema','放映室'],['music','Listening Room','聆听室'],['games','Playground','游戏室'],['stage','On Stage','剧场'],['notes','Marginalia','随笔与摘抄']];const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let db={entries:[],issues:{},letter:''};try{let x=JSON.parse(localStorage.getItem('yoin-journal-v2'));if(x&&Array.isArray(x.entries))db=x}catch{}
@@ -572,7 +573,7 @@ function mainSection(){
 function nav(){
  const root=$('#nav');
  if(!root.children.length){
-  root.innerHTML=['Home','Archive','Add','Journal'].map(label=>{
+  root.innerHTML=['Home','Archive','Add','Journal','Discover'].map(label=>{
    const key=label.toLowerCase();
    return `<button type="button" data-main="${key}" ${key==='add'?'class="add-record" aria-label="Add"':''}>${key==='add'?'＋':label}</button>`;
   }).join('');
@@ -584,10 +585,20 @@ function nav(){
     else edit();
    }else if(key)go(key);
   };
-  $('#collections').innerHTML=[collections.slice(0,3),collections.slice(3)].map(group=>
-   `<div class="collection-set">${group.map(([code,label])=>
-    `<button type="button" data-cat="${code}">${label}</button>`).join('')}</div>`).join('');
-  $('#collections').onclick=e=>{
+  $('#collections').innerHTML=collections.map(([code,label])=>
+   `<button type="button" data-cat="${code}">${label}</button>`).join('');
+  const strip=$('#collections');
+  // Keep partially visible labels out of the gutter without changing flex measurements.
+  if('IntersectionObserver' in window){
+   const edges=new IntersectionObserver(entries=>{
+    for(const item of entries)item.target.classList.toggle('at-edge',item.intersectionRatio<.99);
+   },{root:strip,threshold:[.99]});
+   for(const button of strip.children)edges.observe(button);
+  }
+  strip.onfocusin=e=>{
+   if(e.target.matches('button'))e.target.scrollIntoView({block:'nearest',inline:'nearest'});
+  };
+  strip.onclick=e=>{
    const code=e.target.closest('button')?.dataset.cat;
    if(code)go(code);
   };
@@ -598,8 +609,7 @@ function nav(){
   b.setAttribute('aria-current','page');
   const box=b.getBoundingClientRect(),bounds=bar.getBoundingClientRect();
   if(box.left<bounds.left||box.right>bounds.right){
-   const group=b.parentElement.getBoundingClientRect();
-   bar.scrollLeft+=(group.width?group.left:box.left)-bounds.left;
+   bar.scrollLeft+=box.left-bounds.left;
   }
  }
  for(const button of document.querySelectorAll('[data-main]')){
@@ -629,7 +639,7 @@ function go(target,issue,fromHistory=false){
   target='issues';
   if(Number.isInteger(issue)&&issue>=0&&issue<=12)setPeriod(issue?2027:2026,issue||12);
  }
- if(!['home','settings',...archiveViews,...journalViews].includes(target))target='home';
+ if(!['home','settings','discover',...archiveViews,...journalViews].includes(target))target='home';
  if(archiveViews.includes(target))archiveState.category=target;
  if(journalViews.includes(target))journalView=target;
  view=target;
@@ -937,9 +947,18 @@ function issuesPage(page){
   page.scrollIntoView({block:'start'});
  };
 }
+function discoverPage(page){
+ page.innerHTML=`<div class="section-heading"><div><h2>Discover.</h2><em>Something you might love.</em></div></div>
+  <div class="discovery">
+   <section><small>01</small><h3>Editor’s Picks</h3><p>每周书影音精选尚未上线。</p></section>
+   <section><small>02</small><h3>Cultural DNA</h3><p>个人文化审美画像暂未开放。</p></section>
+   <section><small>03</small><h3>Past Editions</h3><p>暂无往期推荐。每期精选发布后会收录在这里。</p></section>
+  </div>`;
+}
 function render(){
  nav();
  const p=$('#page');
+ if(view==='discover'){discoverPage(p);return}
  if(journalViews.includes(view)){journalPage(p);return}
  if(archiveViews.includes(view)){archivePage(p);return}
  if(view==='settings'){p.innerHTML='<h2>Settings.</h2><p>私人档案 / 数据管理</p><div class="line"><span>导出 JSON 备份</span><button onclick="backup()">导出</button></div><div class="line"><span>恢复备份</span><button onclick="document.getElementById(\'import\').click()">导入</button></div>'+cloudPanel()+'<div class="line"><span>TMDB 电影数据库</span><button onclick="configureTMDB()">配置 Token</button></div><p>电影资料来源包括 TMDB、Wikidata 与 Apple。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';return}if(view==='home'){p.innerHTML=`<h1 class="home-masthead">YOIN.</h1><div class="line"><span>Independent Cultural Journal</span><small>Dec 2026 – Dec 2027</small></div><div class="spread"><div class="home-cover"><div class="motion-cover"><img src="./cover.webp.png" alt="Things that stay with me. Read, watch, listen, live." width="1648" height="928"></div><div class="editorial-note"><small>THE ART OF NOTICING / 001</small><strong>Life is a<br><span>collection.</span></strong><small>READ · WATCH · LISTEN · LIVE</small></div></div><div class="toc"><small>TABLE OF CONTENTS</small><h2>Contents.</h2>${cats.map((c,i)=>`<button onclick="go('${c[0]}')"><span>0${i+1}　${c[1]}</span><span>${c[2]}</span></button>`).join('')}<button onclick="go('journal')">07　Journal <span>Calendar / Issues</span></button><button onclick="go('index')">08　Archive <span>All entries</span></button></div></div><div class="line"><h3>Recent entries</h3><button onclick="go('index')">View all →</button></div>${cards(sorted(db.entries).slice(0,5))}`;return}}
