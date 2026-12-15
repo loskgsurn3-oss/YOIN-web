@@ -189,7 +189,7 @@ async function get(url, headers2 = {}) {
     signal: AbortSignal.timeout(6500),
     redirect: "error"
   });
-  if (!r.ok) throw Error("catalog");
+  if (!r.ok) throw Error("http_" + r.status);
   return r.json();
 }
 function trusted(url, host) {
@@ -200,8 +200,11 @@ function trusted(url, host) {
     return false;
   }
 }
+function nameKey(v) {
+  return norm(String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+}
 function matches(x, title, creator, year) {
-  return norm(x.original) === norm(title) && norm(creator) === norm(x.creator) && String(year) === String(x.year);
+  return norm(x.original) === norm(title) && nameKey(creator) === nameKey(x.creator) && String(year) === String(x.year);
 }
 async function chineseEdition(x, { base: base2, anon, auth }) {
   const title = String(x.zh || x.original).trim();
@@ -219,19 +222,23 @@ async function chineseEdition(x, { base: base2, anon, auth }) {
       query: title
     })
   });
-  if (!response.ok) return;
+  if (!response.ok) throw Error("http_" + response.status);
   const data = await response.json();
   if (!data.success || !Array.isArray(data.results)) return;
   const authors = [
     x.creator,
     x.authorZh
-  ].map(norm).filter(Boolean);
+  ].map(nameKey).filter(Boolean);
   for (const b of data.results) {
     if (norm(b.title) !== norm(title) || !/^https:\/\/book\.douban\.com\/subject\/\d+\/?(?:\?.*)?$/.test(b.url)) continue;
     const info = String(b.pubInfo || b.pub_info || b.abstract || b.author || "").split(/\s*\/\s*/);
     const creator = String(b.author || info[0]).split("/")[0].replace(/^\s*[\[【（(][^\]】）)]{1,16}[\]】）)]\s*/, "").trim();
-    if (!authors.includes(norm(creator))) continue;
-    const published = String(b.publishDate || b.year || info.find((v) => /^\d{4}(-|年|$)/.test(v)) || "");
+    if (!authors.includes(nameKey(creator))) continue;
+    const published = [
+      b.publishDate,
+      b.year,
+      ...info
+    ].map((v) => String(v ?? "").trim()).find((v) => /^\d{4}(-|年|$)/.test(v)) || "";
     const year = Number(published.match(/^(1\d{3}|20\d{2})/)?.[1]);
     if (!year || year > (/* @__PURE__ */ new Date()).getUTCFullYear()) continue;
     const isbn = String(b.isbn13 || b.isbn || "").replace(/[ -]/g, "");
@@ -253,7 +260,39 @@ async function chineseEdition(x, { base: base2, anon, auth }) {
     };
   }
 }
-async function resolve(cat, x, cfg) {
+async function googleEdition(x) {
+  const title = x.zh || x.original;
+  const query = new URLSearchParams({
+    q: 'intitle:"' + title + '" inauthor:"' + (x.authorZh || x.creator) + '"',
+    maxResults: "10"
+  });
+  const data = await get("https://www.googleapis.com/books/v1/volumes?" + query);
+  for (const item of data.items || []) {
+    const v = item.volumeInfo;
+    if (!v || !/^[-\w]+$/.test(item.id) || norm(v.title) !== norm(title)) continue;
+    const creator = v.authors?.find((a) => [
+      x.creator,
+      x.authorZh
+    ].filter(Boolean).some((b) => nameKey(a) === nameKey(b)));
+    const year = Number(v.publishedDate?.match(/^(1\d{3}|20\d{2})/)?.[1]);
+    if (!creator || !year || year > (/* @__PURE__ */ new Date()).getUTCFullYear()) continue;
+    const isbn = v.industryIdentifiers?.find((i) => i.type === "ISBN_13" && /^\d{13}$/.test(i.identifier))?.identifier || "";
+    const image = v.imageLinks?.thumbnail?.replace(/^http:/, "https:");
+    return {
+      cat: "books",
+      title: v.title,
+      original: v.title,
+      creator,
+      year,
+      published: v.publishedDate,
+      publisher: v.publisher || "",
+      isbn,
+      link: "https://books.google.com/books?id=" + item.id,
+      cover: trusted(image, /^books\.google\.com$/) ? image : ""
+    };
+  }
+}
+async function resolve(cat, x, cfg, report) {
   if (cat === "books") {
     const q = new URLSearchParams({
       title: x.original,
@@ -265,7 +304,7 @@ async function resolve(cat, x, cfg) {
       "User-Agent": "YOIN/1.0 (" + cfg.contact + ")"
     });
     for (const w of result.docs || []) {
-      if (!/^\/works\/OL\d+W$/.test(w.key) || !Number.isInteger(w.cover_i) || w.cover_i <= 0) continue;
+      if (!/^\/works\/OL\d+W$/.test(w.key)) continue;
       const creator = w.author_name?.find((a) => matches(x, w.title, a, w.first_publish_year));
       if (creator) return {
         cat,
@@ -274,7 +313,7 @@ async function resolve(cat, x, cfg) {
         creator,
         year: w.first_publish_year,
         link: "https://openlibrary.org" + w.key,
-        cover: "https://covers.openlibrary.org/b/id/" + w.cover_i + "-M.jpg?default=false"
+        cover: Number.isInteger(w.cover_i) && w.cover_i > 0 ? "https://covers.openlibrary.org/b/id/" + w.cover_i + "-M.jpg?default=false" : ""
       };
     }
   } else if (cat === "films") {
@@ -289,22 +328,36 @@ async function resolve(cat, x, cfg) {
       include_adult: "false"
     });
     const result = await get(base2 + "search/movie?" + q, h);
-    const item = result.results?.find((v) => norm(v.original_title) === norm(x.original) && Number.isInteger(v.id) && !v.adult);
+    const titles = [
+      x.original,
+      ...x.aliases
+    ].map(norm).filter(Boolean);
+    const item = result.results?.find((v) => [
+      v.original_title,
+      v.title
+    ].some((t) => titles.includes(norm(t))) && Number.isInteger(v.id) && !v.adult);
     if (!item) return;
     const film = await get(base2 + "movie/" + item.id + "?append_to_response=credits&language=zh-CN", h);
     const year = Number(film.release_date?.slice(0, 4));
+    if (!film.original_title || ![
+      film.title,
+      film.original_title
+    ].some((t) => titles.includes(norm(t)))) return;
     const director = film.credits?.crew?.find((c) => c.job === "Director" && [
       c.name,
       c.original_name
-    ].some((n) => matches(x, film.original_title, n, year)));
-    if (!film.adult && director && /^\/[\w-]+\.jpg$/.test(film.poster_path)) return {
+    ].some((n) => matches({
+      ...x,
+      original: film.original_title
+    }, film.original_title, n, year)));
+    if (!film.adult && director) return {
       cat,
       title: film.title || film.original_title,
       original: film.original_title,
       creator: director.original_name || director.name,
       year,
       link: "https://www.themoviedb.org/movie/" + item.id,
-      cover: "https://image.tmdb.org/t/p/w500" + film.poster_path
+      cover: /^\/[\w-]+\.jpg$/.test(film.poster_path) ? "https://image.tmdb.org/t/p/w500" + film.poster_path : ""
     };
   } else if (cat === "music") {
     const song = x.kind === "song";
@@ -329,9 +382,12 @@ async function resolve(cat, x, cfg) {
         country: store,
         limit: "20"
       });
-      const result = await get("https://itunes.apple.com/search?" + q).catch(() => ({
-        results: []
-      }));
+      const result = await get("https://itunes.apple.com/search?" + q).catch((e) => {
+        report("apple", e);
+        return {
+          results: []
+        };
+      });
       for (const item of result.results || []) {
         const year = Number(item.releaseDate?.slice(0, 4));
         const title = song ? item.trackName : item.collectionName;
@@ -349,7 +405,7 @@ async function resolve(cat, x, cfg) {
           original
         }, title, a, year)))) continue;
         if (song && item.kind !== "song") continue;
-        if (trusted(item.artworkUrl100, /^is\d+(-ssl)?\.mzstatic\.com$/) && trusted(link, /^(music|itunes)\.apple\.com$/)) {
+        if (trusted(link, /^(music|itunes)\.apple\.com$/)) {
           return {
             cat,
             title,
@@ -357,7 +413,7 @@ async function resolve(cat, x, cfg) {
             creator: item.artistName,
             year,
             kind: song ? "song" : "album",
-            cover: item.artworkUrl100.replace("100x100bb", "600x600bb"),
+            cover: trusted(item.artworkUrl100, /^is\d+(-ssl)?\.mzstatic\.com$/) ? item.artworkUrl100.replace("100x100bb", "600x600bb") : "",
             link
           };
         }
@@ -388,36 +444,98 @@ async function checkCover(work) {
   return false;
 }
 async function verify(cat, candidates, excluded, cfg) {
-  for (const [i, c] of candidates.slice(0, 4).entries()) {
-    if (typeof c?.original !== "string" || typeof c.creator !== "string" || !c.original.trim() || !c.creator?.trim() || c.original.length > 160 || c.creator.length > 100 || !Number.isInteger(c.year)) continue;
+  const counts = {};
+  const count = (key) => {
+    counts[key] = (counts[key] || 0) + 1;
+  };
+  const report = (source, e) => count(source + "_" + (/^http_\d{3}$/.test(e?.message) ? e.message : e?.name === "TimeoutError" ? "timeout" : "unavailable"));
+  const deadline = Date.now() + 39e3;
+  let fallback;
+  async function accept(source, load) {
+    let work;
+    try {
+      work = await load();
+    } catch (e) {
+      report(source, e);
+      return;
+    }
+    if (!work) {
+      count(source + "_no_match");
+      return;
+    }
+    if (excluded.some((x) => sameWork(x, work))) {
+      count("duplicate");
+      return;
+    }
+    const covers = [
+      work.cover
+    ];
+    if (work.isbn) covers.push("https://covers.openlibrary.org/b/isbn/" + work.isbn + "-M.jpg?default=false");
+    for (const cover of covers.filter(Boolean)) {
+      if (Date.now() > deadline) break;
+      if (await checkCover({
+        ...work,
+        cover
+      }).catch(() => false)) return {
+        ...work,
+        cover
+      };
+    }
+    count(source + "_cover_missing");
+    fallback ??= {
+      ...work,
+      cover: ""
+    };
+  }
+  for (const [i, raw] of candidates.slice(0, 4).entries()) {
+    if (Date.now() > deadline) {
+      count("timeout");
+      break;
+    }
+    const c = {
+      ...raw,
+      year: Number(raw?.year),
+      aliases: Array.isArray(raw?.aliases) ? raw.aliases.filter((v) => typeof v === "string") : []
+    };
+    if (typeof c.original !== "string" || typeof c.creator !== "string" || !norm(c.original) || !norm(c.creator) || c.original.length > 160 || c.creator.length > 100 || !Number.isInteger(c.year) || c.year < 1e3 || c.year > (/* @__PURE__ */ new Date()).getUTCFullYear()) {
+      count("invalid_candidate");
+      continue;
+    }
     const proposed = {
       cat,
       original: c.original,
       aliases: [
         c.zh,
-        ...Array.isArray(c.aliases) ? c.aliases : []
+        ...c.aliases
       ]
     };
-    if (excluded.some((x) => sameWork(x, proposed))) continue;
+    if (excluded.some((x) => sameWork(x, proposed))) {
+      count("duplicate");
+      continue;
+    }
     if (i > 0 && cat === "books") await new Promise((r) => setTimeout(r, 1100));
     if (cat === "books" && cfg.book) {
-      const edition = await chineseEdition(c, cfg.book).catch(() => null);
-      if (edition) {
-        if (excluded.some((x) => sameWork(x, edition))) continue;
-        if (edition.cover && await checkCover(edition).catch(() => false)) return edition;
-        if (edition.isbn) {
-          edition.cover = "https://covers.openlibrary.org/b/isbn/" + edition.isbn + "-M.jpg?default=false";
-          if (await checkCover(edition).catch(() => false)) return edition;
-        }
+      const edition = await accept("book_search", () => chineseEdition(c, cfg.book));
+      if (edition) return edition;
+      if (!fallback && i < 2 && Date.now() < deadline) {
+        const google = await accept("google_books", () => googleEdition(c));
+        if (google) return google;
       }
     }
-    try {
-      const work = await resolve(cat, c, cfg);
-      if (!work || excluded.some((x) => sameWork(x, work))) continue;
-      if (await checkCover(work)) return work;
-    } catch {
-    }
+    if (Date.now() > deadline) break;
+    const work = await accept({
+      books: "open_library",
+      films: "tmdb",
+      music: "apple"
+    }[cat], () => resolve(cat, c, cfg, report));
+    if (work) return work;
   }
+  if (fallback) return fallback;
+  console.error(JSON.stringify({
+    event: "discovery_verification",
+    cat,
+    counts
+  }));
   throw Error("verification");
 }
 

@@ -113,7 +113,7 @@ function canGenerate(){
 function valid(data){
  return Array.isArray(data?.editions)&&Array.isArray(data.feedback)&&data.editions.every(e=>
   /^\d{4}-\d\d-\d\d$/.test(e.week)&&/^\d{4}-\d\d-\d\d$/.test(e.end)&&Number.isInteger(e.number)&&
-  e.picks?.length===3&&e.picks.every((x,i)=>x.cat===Object.keys(kinds)[i]&&x.title&&x.creator&&x.original&&safeUrl(x.cover)&&safeUrl(x.link)));
+  e.picks?.length===3&&e.picks.every((x,i)=>x.cat===Object.keys(kinds)[i]&&x.title&&x.creator&&x.original&&(x.cover===""||safeUrl(x.cover))&&safeUrl(x.link)));
 }
 async function call(action,fields={}){
  if(!owner||busy||owner!==account())return;

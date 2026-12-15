@@ -57,7 +57,7 @@ test('Two model calls, three catalogues, redirects, duplicates and mismatches',a
  year=2002;
  await assert.rejects(check(),/verification/);
  year=2001;redirect='https://example.invalid/img';
- await assert.rejects(check(),/verification/);
+ assert.equal((await check()).cover,'');
  assert.ok(!fetch.mock.calls.some(x=>String(x.arguments[0]).includes('example.invalid')));
 });
 test('Douban uses reader JWT, handles translated edition and ISBN fallback',async t=>{
@@ -103,4 +103,29 @@ test('Invalid JSON or excessive input never triggers a paid retry',async t=>{
  await assert.rejects(run({}),/model/);
  await assert.rejects(run({description:'你'.repeat(9000)}),/budget/);
  assert.equal(fetch.mock.calls.length,1);
+});
+test('TMDB failures give only category and status counts',async t=>{
+ const log=t.mock.method(console,'error',()=>{});
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:401}));
+ await assert.rejects(verify('films',[candidate],[],{tmdb:'test-secret'}),/verification/);
+ assert.deepEqual(JSON.parse(log.mock.calls[0].arguments[0]),{event:'discovery_verification',cat:'films',counts:{tmdb_http_401:1}});
+});
+test('Chinese edition fallback accepts string years and keeps verified metadata without artwork',async t=>{
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.startsWith('https://www.googleapis.com/books/'))return Response.json({items:[{id:'Test123',volumeInfo:{title:'测试书',authors:['测试作者'],publishedDate:'2020-08'}}]});
+  return new Response(null,{status:403});
+ });
+ const x=await verify('books',[{...candidate,zh:'测试书',authorZh:'测试作者',year:'2001'}],[],{book:{base:'https://project.invalid'}});
+ assert.equal(x.year,2020);
+ assert.equal(x.cover,'');
+ assert.equal(x.link,'https://books.google.com/books?id=Test123');
+});
+test('TMDB translated title matches when credits and actual release year agree',async t=>{
+ t.mock.method(globalThis,'fetch',async url=>{
+  const film={id:1,title:'译名',original_title:'Original',release_date:'2001-04-01',credits:{crew:[{job:'Director',name:'Artíst'}]}};
+  return Response.json(url.includes('search')?{results:[film]}:film);
+ });
+ const film=await verify('films',[{...candidate,original:'译名'}],[],{});
+ assert.equal(film.original,'Original');
+ assert.equal(film.cover,'');
 });

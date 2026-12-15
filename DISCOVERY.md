@@ -76,3 +76,9 @@ SUPABASE_URL、SUPABASE_ANON_KEY 和 SUPABASE_SERVICE_ROLE_KEY 为托管运行�
 ## 本地验证
 
 Node 24 执行 `node --test tests/discovery.test.mjs`。安装测试依赖 `npm install --no-save --package-lock=false @electric-sql/pglite@0.6.3` 后运行 `node tests/discovery-sql.mjs`，仅在内存数据库创建测试角色与表。执行 `deno check supabase/functions/discovery/index.ts` 检查函数。模拟测试无法代替真实 Supabase、DeepSeek 和 TMDB 验收。
+
+## 核验故障排查
+
+在 discovery → Logs 中查找包含 discovery_verification 的 error 事件，时间范围应包含本次请求。旧版本没有此日志，历史失败无法补录。cat 表示未找到匹配作品的类别。counts 汇总各来源的 HTTP 状态、超时、无法访问、无匹配、封面缺失、重复或候选格式错误。不会输出请求网址、令牌、用户标识、候选名称或档案内容。目录鉴权出错时先检查相应服务，避免重复生成。失败的候选请求仍可能产生模型费用。
+
+中文版本核对增加 Google Books 作为补充，查询仅含候选书名与作者。优先选带封面的核实作品，若封面不可用但作品信息和来源已核实，保留作品并使用现有封面回退。任何类别都没有合格候选时仍不发行。无需变更 SQL 或 Secrets。
