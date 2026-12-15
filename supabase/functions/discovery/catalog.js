@@ -66,7 +66,7 @@ async function googleEdition(x){
    cover:trusted(image,/^books\.google\.com$/)?image:''};
  }
 }
-async function resolve(cat,x,cfg,report){
+async function resolve(cat,x,cfg){
  if(cat==='books'){
   const q=new URLSearchParams({title:x.original,author:x.creator,limit:'8',fields:'key,title,author_name,first_publish_year,cover_i'});
   const result=await get('https://openlibrary.org/search.json?'+q,{'User-Agent':'YOIN/1.0 ('+cfg.contact+')'});
@@ -91,26 +91,85 @@ async function resolve(cat,x,cfg,report){
   if(!film.adult&&director)return {cat,title:film.title||film.original_title,
     original:film.original_title,creator:director.original_name||director.name,year,
     link:'https://www.themoviedb.org/movie/'+item.id,cover:/^\/[\w-]+\.jpg$/.test(film.poster_path)?'https://image.tmdb.org/t/p/w500'+film.poster_path:''};
- }else if(cat==='music'){
-  const song=x.kind==='song';
-  const country=['CN','JP','KR','US','GB','FR','DE','TW'].includes(x.country)?x.country:'US';
-  for(const store of new Set([country,'US'])){
-  const q=new URLSearchParams({term:x.original+' '+x.creator,media:'music',entity:song?'song':'album',country:store,limit:'20'});
-  const result=await get('https://itunes.apple.com/search?'+q).catch(e=>{report('apple',e);return {results:[]}});
-  for(const item of result.results||[]){
+ }
+}
+// Match catalogue identities, never publish model-supplied names or dates.
+function musicNames(x){
+ const variants=(first,others)=>[...new Set([first,...(Array.isArray(others)?others:[])])]
+  .filter(v=>typeof v==='string'&&v.length<=160&&nameKey(v)).slice(0,5);
+ return {titles:variants(x.original,x.aliases),artists:variants(x.creator,x.artistAliases)};
+}
+function musicTitle(v){
+ return nameKey(v.replace(/\s*(?:-\s*|\()(?:single|ep|(?:\d{4} )?remaster(?:ed)?(?: \d{4})?)\)?$/i,''));
+}
+function recordingMatch(x,kind,title,artist,year,classical=false){
+ const {titles,artists}=musicNames(x);
+ if(!title||!artist)return 'metadata';
+ const names=artists.map(nameKey);
+ if(![artist,...artist.split(/, | & | feat\. /i)].some(n=>names.includes(nameKey(n))))return 'artist';
+ const movement=classical&&kind==='song'?title.match(/:\s*(?:[IVX]+|\d+)\.\s+(.+)$/i)?.[1]:null;
+ if(!titles.some(t=>musicTitle(t)===musicTitle(title)||(movement&&nameKey(movement)===nameKey(t))))return 'title';
+ // Regional releases may straddle a calendar year. Use the verified release date.
+ if(!Number.isInteger(year)||year>new Date().getUTCFullYear()||Math.abs(year-x.year)>1)return 'year';
+ return '';
+}
+async function apple(x,report,count,deadline){
+ const kind=['song','track','single'].includes(String(x.kind).toLowerCase())?'song':'album';
+ const song=kind==='song';
+ const {titles,artists}=musicNames(x);
+ const country=['CN','JP','KR','US','GB','FR','DE','TW','HK'].includes(x.country)?x.country:'US';
+ const regional={CN:'TW',TW:'HK',HK:'TW'}[country];
+ const queries=[[country,titles[0],artists[0]]];
+ if(regional)queries.push([regional,titles[0],artists[1]||artists[0]]);
+ queries.push(['US',titles[1]||titles[0],artists.at(-1)]);
+ if(!regional)queries.push(['US',titles[0],artists[0]]);
+ const seen=new Set();
+ let alternate;
+ for(const [store,titleTerm,artistTerm] of queries){
+  if(Date.now()>deadline)break;
+  const q=new URLSearchParams({term:titleTerm+' '+artistTerm,media:'music',entity:kind,country:store,limit:'20'});
+  if(seen.has(String(q)))continue;
+  seen.add(String(q));
+  const data=await get('https://itunes.apple.com/search?'+q).catch(e=>{report('apple',e);return null});
+  if(!data)continue;
+  if(!data.results?.length){count('apple_empty');continue}
+  const misses=new Set();
+  for(const item of data.results){
+   if(song&&item.kind!=='song')continue;
    const year=Number(item.releaseDate?.slice(0,4));
    const title=song?item.trackName:item.collectionName;
    const link=song?item.trackViewUrl:item.collectionViewUrl;
-   const artists=[item.artistName,item.artistName?.split(/, | & /)[0]];
-   const titles=[x.original,...(Array.isArray(x.aliases)?x.aliases:[])];
-   if(!artists.some(a=>titles.some(original=>matches({...x,original},title,a,year))))continue;
-   if(song&&item.kind!=='song')continue;
-   if(trusted(link,/^(music|itunes)\.apple\.com$/)){
-    return {cat,title,original:title,creator:item.artistName,year,kind:song?'song':'album',
-     cover:trusted(item.artworkUrl100,/^is\d+(-ssl)?\.mzstatic\.com$/)?item.artworkUrl100.replace('100x100bb','600x600bb'):'',link};
-   }
+   const mismatch=recordingMatch(x,kind,title,item.artistName,year,/classical|古典/i.test(item.primaryGenreName));
+   if(mismatch){misses.add(mismatch);continue}
+   if(!trusted(link,/^(music|itunes)\.apple\.com$/)){misses.add('link');continue}
+   const work={cat:'music',title,original:title,creator:item.artistName,year,kind,link,
+    cover:trusted(item.artworkUrl100,/^is\d+(-ssl)?\.mzstatic\.com$/)?item.artworkUrl100.replace('100x100bb','600x600bb'):''};
+   if(year===x.year)return work;
+   alternate??=work;
   }
-  }
+  for(const reason of misses)count('apple_mismatch_'+reason);
+ }
+ return alternate;
+}
+// Independent fallback only when Apple cannot resolve any candidate.
+async function musicBrainz(x,contact){
+ const song=['song','track','single'].includes(String(x.kind).toLowerCase());
+ const entity=song?'recording':'release-group';
+ const clean=v=>v.replace(/[^\p{L}\p{N} ]/gu,' ').trim();
+ const query=(song?'recording':'releasegroup')+':"'+clean(x.original)+'" AND artist:"'+clean(x.creator)+'"';
+ const q=new URLSearchParams({query,fmt:'json',limit:'10'});
+ const data=await get('https://musicbrainz.org/ws/2/'+entity+'/?'+q,{'User-Agent':'YOIN/1.0 ('+contact+')'});
+ for(const item of data[entity+'s']||[]){
+  if(!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(item.id))continue;
+  if(!song&&!['Album','EP'].includes(item['primary-type']))continue;
+  if(item.disambiguation&&/live|remix|karaoke/i.test(item.disambiguation))continue;
+  const year=Number(item['first-release-date']?.slice(0,4));
+  const credits=item['artist-credit']||[];
+  const kind=song?'song':'album';
+  if(!credits.some(a=>!recordingMatch(x,kind,item.title,a.name||a.artist?.name,year)))continue;
+  const creator=credits.map(a=>a.name||a.artist?.name).filter(Boolean).join(' / ');
+  return {cat:'music',title:item.title,original:item.title,creator,year,kind,cover:'',
+   link:'https://musicbrainz.org/'+entity+'/'+item.id};
  }
 }
 // Open Library hands off covers to Internet Archive. Never forward credentials.
@@ -135,6 +194,7 @@ export async function verify(cat,candidates,excluded,cfg){
   e?.name==='TimeoutError'?'timeout':'unavailable'));
  const deadline=Date.now()+39000;
  let fallback;
+ const unresolved=[];
  async function accept(source,load){
   let work;
   try{work=await load()}catch(e){report(source,e);return}
@@ -168,10 +228,27 @@ export async function verify(cat,candidates,excluded,cfg){
    }
   }
   if(Date.now()>deadline)break;
-  const work=await accept({books:'open_library',films:'tmdb',music:'apple'}[cat],()=>resolve(cat,c,cfg,report));
+  if(cat==='music'){
+   const found=await accept('apple',()=>apple(c,report,count,deadline));
+   if(found)return found;
+   unresolved.push(c);
+   continue;
+  }
+  const work=await accept(cat==='books'?'open_library':'tmdb',()=>resolve(cat,c,cfg));
   if(work)return work;
  }
  if(fallback)return fallback;
+ if(cat==='music'&&cfg.contact){
+  for(const [i,c] of unresolved.entries()){
+   if(Date.now()>deadline)break;
+   if(i)await new Promise(r=>setTimeout(r,1100));
+   try{
+    const work=await musicBrainz(c,cfg.contact);
+    if(work&&!excluded.some(x=>sameWork(x,work)))return work;
+    count(work?'duplicate':'musicbrainz_no_match');
+   }catch(e){report('musicbrainz',e);break}
+  }
+ }
  console.error(JSON.stringify({event:'discovery_verification',cat,counts}));
  throw Error('verification');
 }

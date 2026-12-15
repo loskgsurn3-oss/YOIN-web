@@ -129,3 +129,28 @@ test('TMDB translated title matches when credits and actual release year agree',
  assert.equal(film.original,'Original');
  assert.equal(film.cover,'');
 });
+test('Regional aliases and release date use source fields, never wrong artist or live version',async t=>{
+ const row={trackName:'Night',artistName:'Artist',releaseDate:'2000-06-30',kind:'song',trackViewUrl:'https://music.apple.com/us/track',artworkUrl100:'https://is1.mzstatic.com/image.jpg'};
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(!url.includes('itunes.apple.com'))return new Response(null,{headers:{'Content-Type':'image/jpeg'}});
+  const q=new URL(url).searchParams;
+  const results=q.get('term')==='Night Artist'?[{...row,artistName:'Other'},{...row,trackName:'Night (Live)'},{...row,releaseDate:'1997'},row]:[];
+  return Response.json({results});
+ });
+ const x={...candidate,kind:'song',country:'KR',original:'밤',creator:'가수',aliases:['Night'],artistAliases:['Artist']};
+ const pick=await verify('music',[x],[],{});
+ assert.deepEqual([pick.title,pick.creator,pick.year],['Night','Artist',2000]);
+ await assert.rejects(verify('music',[x],[{cat:'music',title:'Night'}],{}),/verification/);
+});
+test('MusicBrainz fallback requires verified title, performer, release year and ID',async t=>{
+ const id='12345678-aaaa-bbbb-cccc-123456789abc';
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.startsWith('https://itunes.apple.com/'))return Response.json({results:[]});
+  assert.match(url,/musicbrainz.org\/ws\/2\/recording/);
+  const row={id,title:'Example','artist-credit':[{name:'Artist'}],'first-release-date':'2001'};
+  return Response.json({recordings:[{...row,title:'Wrong'},row]});
+ });
+ const pick=await verify('music',[{...candidate,kind:'song'}],[],{contact:'test'});
+ assert.equal(pick.link,'https://musicbrainz.org/recording/'+id);
+ assert.equal(pick.title,'Example');
+});

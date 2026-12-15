@@ -82,3 +82,5 @@ Node 24 执行 `node --test tests/discovery.test.mjs`。安装测试依赖 `npm 
 在 discovery → Logs 中查找包含 discovery_verification 的 error 事件，时间范围应包含本次请求。旧版本没有此日志，历史失败无法补录。cat 表示未找到匹配作品的类别。counts 汇总各来源的 HTTP 状态、超时、无法访问、无匹配、封面缺失、重复或候选格式错误。不会输出请求网址、令牌、用户标识、候选名称或档案内容。目录鉴权出错时先检查相应服务，避免重复生成。失败的候选请求仍可能产生模型费用。
 
 中文版本核对增加 Google Books 作为补充，查询仅含候选书名与作者。优先选带封面的核实作品，若封面不可用但作品信息和来源已核实，保留作品并使用现有封面回退。任何类别都没有合格候选时仍不发行。无需变更 SQL 或 Secrets。
+
+音乐候选使用 Apple 区域目录、标题及演奏者别名，古典乐可匹配带乐章编号的完整标题。优先同年版本，最多允许相差一年并保留目录的实际年份。若全部候选均无法经 Apple 验证，则用 MusicBrainz 的 recording 或 release-group 交叉查找，发送的查询仅含候选标题和音乐人。该来源可能限流，未取得封面时保留占位。apple_empty 表示查询无结果，apple_mismatch_artist、apple_mismatch_title、apple_mismatch_year 分别表示结果中存在不同音乐人、标题或年份。它们按查询累计，可能同时出现。更新部署只需替换 discovery 的 index.ts，无需修改 SQL、Secrets 或重置费用保护。
