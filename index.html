@@ -267,10 +267,22 @@ main>header{padding-block:5px}
 #nav button{width:100%;min-width:0;height:48px;min-height:48px;line-height:1;padding:0;margin:0;font-size:13px}
 #nav .add-record{font-size:28px}
 #nav .add-record,#nav [aria-current],#settingsLink[aria-current],#collections [aria-current]{background:#ef9eb7;color:#111}
-#collections{display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:8px;padding:5px 0;background:#fff;border-bottom:1px solid;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+#collections{display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:8px;padding:5px 0;background:#fff;border-bottom:1px solid;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:none}
 #collections::-webkit-scrollbar{display:none}
-#collections .at-edge:not(:focus-visible){opacity:0;pointer-events:none}
-#collections button{flex:0 0 auto;width:max-content;padding:10px;font:inherit;font-weight:700;scroll-snap-align:start}
+/* At an end, allow panning back into the strip without claiming vertical gestures. */
+@supports (container-type:scroll-state) and (touch-action:pan-right){
+ #collections{container-type:scroll-state}
+ @container scroll-state(scrollable: right) and (not scroll-state(scrollable: left)){
+  #collections button{touch-action:pan-y pan-right pinch-zoom}
+ }
+ @container scroll-state(scrollable: left) and (not scroll-state(scrollable: right)){
+  #collections button{touch-action:pan-y pan-left pinch-zoom}
+ }
+}
+#collections button{flex:0 0 auto;width:max-content;padding:10px;font:inherit;font-weight:700}
+@media(hover:none),(pointer:coarse){
+ #collections button{transition:none;transform:none}
+}
 @media(hover:hover){
  #collections button:not([aria-current]):hover,#settingsLink:not([aria-current]):hover,#nav button:not([aria-current],.add-record):hover{background:#111;color:white}
 }
@@ -588,16 +600,7 @@ function nav(){
   $('#collections').innerHTML=collections.map(([code,label])=>
    `<button type="button" data-cat="${code}">${label}</button>`).join('');
   const strip=$('#collections');
-  // Keep partially visible labels out of the gutter without changing flex measurements.
-  if('IntersectionObserver' in window){
-   const edges=new IntersectionObserver(entries=>{
-    for(const item of entries)item.target.classList.toggle('at-edge',item.intersectionRatio<.99);
-   },{root:strip,threshold:[.99]});
-   for(const button of strip.children)edges.observe(button);
-  }
-  strip.onfocusin=e=>{
-   if(e.target.matches('button'))e.target.scrollIntoView({block:'nearest',inline:'nearest'});
-  };
+  // Native panning cancels the tap. Only a click activates a category.
   strip.onclick=e=>{
    const code=e.target.closest('button')?.dataset.cat;
    if(code)go(code);
@@ -607,10 +610,6 @@ function nav(){
  for(const b of bar.querySelectorAll('button')){
   if(b.dataset.cat!==view){b.removeAttribute('aria-current');continue}
   b.setAttribute('aria-current','page');
-  const box=b.getBoundingClientRect(),bounds=bar.getBoundingClientRect();
-  if(box.left<bounds.left||box.right>bounds.right){
-   bar.scrollLeft+=box.left-bounds.left;
-  }
  }
  for(const button of document.querySelectorAll('[data-main]')){
   if(button.dataset.main===mainSection())button.setAttribute('aria-current','page');
@@ -688,7 +687,15 @@ function archivePage(p){
   </div><div id="results"></div>`;
  $('#filter').value=fields.status;
  $('#order').value=state.order;
- $('#archiveCategory').onchange=e=>go(e.target.value);
+ $('#archiveCategory').onchange=e=>{
+  go(e.target.value);
+  // Reveal only an explicit dropdown selection, never on focus, render or swipe.
+  const bar=$('#collections'),selected=bar.querySelector('[aria-current]');
+  if(!selected)return;
+  const box=selected.getBoundingClientRect(),bounds=bar.getBoundingClientRect();
+  if(box.left<bounds.left)bar.scrollLeft+=box.left-bounds.left;
+  else if(box.right>bounds.right)bar.scrollLeft+=box.right-bounds.right;
+ };
  function update(){
   fields.q=$('#search').value;fields.status=$('#filter').value;state.order=$('#order').value;
   const q=fields.q.toLowerCase().trim();
