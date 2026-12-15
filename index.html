@@ -394,16 +394,66 @@ main>header{padding-block:5px}
  #nav,#collections,.issue-shelf,.issue-period,#page:has(.issue-page)>.section-heading,#page:has(.issue-page)>.subnav{display:none!important}
 }
 /* Discover */
-.discovery{border-top:3px solid;margin-bottom:36px}
-.discovery section{display:grid;grid-template-columns:54px minmax(0,1fr) minmax(0,1fr);align-items:baseline;gap:18px;padding:32px 0;border-bottom:1px solid}
-.discovery small{font:italic 19px Georgia,serif;letter-spacing:0;text-decoration:underline 4px #ef9eb7;text-underline-offset:5px}
-.discovery h3{margin:0;font-size:clamp(25px,3.4vw,45px);letter-spacing:-.045em;line-height:1.16}
-.discovery p{margin:0;color:#555;line-height:1.75}
+.discovery{margin-bottom:36px}
+.discovery-section{border-top:2px solid;padding:22px 0 36px}
+.discovery-heading{display:flex;gap:18px;align-items:baseline;margin-bottom:18px}
+.discovery-heading i{font:italic 19px Georgia,serif;text-decoration:underline 4px #ef9eb7;text-underline-offset:5px}
+.discovery-heading h3{margin:0;font-size:clamp(25px,3.4vw,45px);letter-spacing:-.045em;line-height:1.16}
+.discovery p,#discoverySettings p{color:#454545;line-height:1.75;overflow-wrap:anywhere}
+.discovery-status:not(:empty){border-left:4px solid #ef9eb7;padding:6px 12px;margin-bottom:14px}
+#discoverySettings{margin-top:28px;border-top:2px solid}
+#discoverySettings input{width:auto;accent-color:#111}
+#discoverySettings label{font-size:14px;padding:8px 0}
+#weeklyPreview[hidden]{display:none}
+#weeklyPreview{border-block:1px solid;padding:12px 0}
+.discovery button,#weeklyPreview button,#discoverySettings button{background:white;border:0;border-bottom:1px solid;color:#111;border-radius:0;padding:6px 0;min-height:38px}
+.discovery button:hover,#weeklyPreview button:hover,#discoverySettings button:hover{background:#fbe8ef}
+.discovery button:disabled,#discoverySettings button:disabled{color:#676767;cursor:default}
+.pick-columns,.preview-trio,.edition-shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.preview-trio{gap:12px;margin-top:12px}
+.preview-trio strong,.preview-trio span{display:block;overflow-wrap:anywhere;line-height:1.45}
+.preview-trio span{font-size:12px}
+.pick-art{aspect-ratio:2/3;width:100%;background:#f2f1ed;margin:6px 0 10px}
+.pick-art.square{aspect-ratio:1}
+#weeklyPreview .pick-art img,.pick-art>*{display:block;width:100%;height:100%;object-fit:contain}
+.pick-art .book-blank{display:grid}
+.preview-trio .square{margin-bottom:calc(50% + 10px)}
+.discovery h4{font:italic clamp(32px,4.8vw,64px)/1.06 Georgia,serif;margin:10px 0 20px;letter-spacing:-.04em;overflow-wrap:anywhere}
+.pick{border-top:1px solid;padding:10px 0;min-width:0}
+.pick-copy{overflow-wrap:anywhere}
+.pick h5{font-size:clamp(20px,2.1vw,30px);letter-spacing:-.035em;line-height:1.18;margin:8px 0}
+.pick a{color:inherit;font:italic 15px Georgia,serif}
+.pick summary{padding:10px 0;cursor:pointer;font-weight:bold}
+.pick-actions,.edition-years{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:13px}
+.edition-years{margin-bottom:14px}
+.edition-years button:disabled{color:#111;border-bottom:4px solid #ef9eb7}
+.edition-shelf{grid-template-columns:repeat(auto-fill,minmax(166px,1fr));gap:14px}
+.edition-shelf button{display:flex;flex-direction:column;justify-content:space-between;padding:10px;text-align:left;border:1px solid}
+.edition-shelf .pick-art{width:70%;margin:12px auto}
+.edition-shelf strong{font-size:22px;line-height:1.15;letter-spacing:-.03em;margin-top:8px;overflow-wrap:anywhere}
+.dna-card{padding:22px;background:#faf8f5;border:1px solid;position:relative;isolation:isolate;overflow:hidden}
+.dna-card:before,.dna-card:after{content:'';position:absolute;top:15px;right:-48px;width:220px;height:78px;border:1px solid #edafc1;border-radius:50%;transform:rotate(-28deg);z-index:-1;pointer-events:none}
+.dna-card:after{transform:rotate(-14deg)}
+.keywords{display:flex;gap:6px 16px;flex-wrap:wrap;margin-block:20px;font:italic 21px Georgia,serif}
+.keywords span{border-bottom:3px solid #ef9eb7;overflow-wrap:anywhere}
+.dna-card dl>div{display:grid;grid-template-columns:32% 1fr;gap:8px;padding:10px 0;border-top:1px solid #ccc}
+.dna-card dt{font-weight:bold}
+.dna-card dd{margin:0;overflow-wrap:anywhere}
 @media(max-width:700px){
- .discovery section{grid-template-columns:32px minmax(0,1fr);padding:20px 0;gap:8px 10px}
- .discovery p{grid-column:2}
+ .discovery-section{padding:18px 0 24px}
+ .pick-columns{grid-template-columns:100%}
+ .pick{display:grid;grid-template-columns:32% minmax(0,1fr);gap:4px 14px}
+ .pick-actions{grid-column:1/-1}
+ .pick h5{margin-top:0}
+ .pick p{margin:8px 0}
+ .pick summary,.pick-actions button{min-height:44px}
+ .dna-card{padding:14px}
+ .dna-card dl>div{grid-template-columns:1fr;gap:2px}
+ .edition-shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .preview-trio{gap:8px;font-size:13px}
+ .discovery small,#weeklyPreview small{letter-spacing:.06em;font-size:10px}
 }
-</style><main><header><small>Independent cultural journal</small><nav id="nav" aria-label="Main"></nav><div class="mast-info"><small>Vol. 01 / 2027</small><button id="settingsLink" data-main="settings" aria-label="Settings" onclick="go('settings')">Settings</button></div></header><nav id="collections" aria-label="作品分类"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><input hidden type="file" id="import" accept=".json"></footer><p class="muted" id="notice"></p></main><dialog id="modal"></dialog><script>
+</style><main><header><small>Independent cultural journal</small><nav id="nav" aria-label="Main"></nav><div class="mast-info"><small>Vol. 01 / 2027</small><button id="settingsLink" data-main="settings" aria-label="Settings" onclick="go('settings')">Settings</button></div></header><nav id="collections" aria-label="作品分类"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><input hidden type="file" id="import" accept=".json"></footer><p class="muted" id="notice"></p></main><dialog id="modal"></dialog><script type="module" src="./discovery.js"></script><script>
 const cats=[['books','Reading Room','阅读室'],['films','Cinema','放映室'],['music','Listening Room','聆听室'],['games','Playground','游戏室'],['stage','On Stage','剧场'],['notes','Marginalia','随笔与摘抄']];const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let db={entries:[],issues:{},letter:''};try{let x=JSON.parse(localStorage.getItem('yoin-journal-v2'));if(x&&Array.isArray(x.entries))db=x}catch{}
 let lookupSeq=0;
 async function wikiFilms(q){
@@ -956,19 +1006,16 @@ function issuesPage(page){
 }
 function discoverPage(page){
  page.innerHTML=`<div class="section-heading"><div><h2>Discover.</h2><em>Something you might love.</em></div></div>
-  <div class="discovery">
-   <section><small>01</small><h3>Editor’s Picks</h3><p>每周书影音精选尚未上线。</p></section>
-   <section><small>02</small><h3>Cultural DNA</h3><p>个人文化审美画像暂未开放。</p></section>
-   <section><small>03</small><h3>Past Editions</h3><p>暂无往期推荐。每期精选发布后会收录在这里。</p></section>
-  </div>`;
+  <div class="discovery" id="discoveryRoot">Loading…</div>`;
 }
 function render(){
+ queueMicrotask(()=>window.discovery?.mount());
  nav();
  const p=$('#page');
  if(view==='discover'){discoverPage(p);return}
  if(journalViews.includes(view)){journalPage(p);return}
  if(archiveViews.includes(view)){archivePage(p);return}
- if(view==='settings'){p.innerHTML='<h2>Settings.</h2><p>私人档案 / 数据管理</p><div class="line"><span>导出 JSON 备份</span><button onclick="backup()">导出</button></div><div class="line"><span>恢复备份</span><button onclick="document.getElementById(\'import\').click()">导入</button></div>'+cloudPanel()+'<div class="line"><span>TMDB 电影数据库</span><button onclick="configureTMDB()">配置 Token</button></div><p>电影资料来源包括 TMDB、Wikidata 与 Apple。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';return}if(view==='home'){p.innerHTML=`<h1 class="home-masthead">YOIN.</h1><div class="line"><span>Independent Cultural Journal</span><small>Dec 2026 – Dec 2027</small></div><div class="spread"><div class="home-cover"><div class="motion-cover"><img src="./cover.webp.png" alt="Things that stay with me. Read, watch, listen, live." width="1648" height="928"></div><div class="editorial-note"><small>THE ART OF NOTICING / 001</small><strong>Life is a<br><span>collection.</span></strong><small>READ · WATCH · LISTEN · LIVE</small></div></div><div class="toc"><small>TABLE OF CONTENTS</small><h2>Contents.</h2>${cats.map((c,i)=>`<button onclick="go('${c[0]}')"><span>0${i+1}　${c[1]}</span><span>${c[2]}</span></button>`).join('')}<button onclick="go('journal')">07　Journal <span>Calendar / Issues</span></button><button onclick="go('index')">08　Archive <span>All entries</span></button></div></div><div class="line"><h3>Recent entries</h3><button onclick="go('index')">View all →</button></div>${cards(sorted(db.entries).slice(0,5))}`;return}}
+ if(view==='settings'){p.innerHTML='<h2>Settings.</h2><p>私人档案 / 数据管理</p><div class="line"><span>导出 JSON 备份</span><button onclick="backup()">导出</button></div><div class="line"><span>恢复备份</span><button onclick="document.getElementById(\'import\').click()">导入</button></div>'+cloudPanel()+'<section id="discoverySettings"></section><div class="line"><span>TMDB 电影数据库</span><button onclick="configureTMDB()">配置 Token</button></div><p>电影资料来源包括 TMDB、Wikidata 与 Apple。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';return}if(view==='home'){p.innerHTML=`<h1 class="home-masthead">YOIN.</h1><div class="line"><span>Independent Cultural Journal</span><small>Dec 2026 – Dec 2027</small></div><div class="spread"><div class="home-cover"><div class="motion-cover"><img src="./cover.webp.png" alt="Things that stay with me. Read, watch, listen, live." width="1648" height="928"></div><section id="weeklyPreview" hidden></section><div class="editorial-note"><small>THE ART OF NOTICING / 001</small><strong>Life is a<br><span>collection.</span></strong><small>READ · WATCH · LISTEN · LIVE</small></div></div><div class="toc"><small>TABLE OF CONTENTS</small><h2>Contents.</h2>${cats.map((c,i)=>`<button onclick="go('${c[0]}')"><span>0${i+1}　${c[1]}</span><span>${c[2]}</span></button>`).join('')}<button onclick="go('journal')">07　Journal <span>Calendar / Issues</span></button><button onclick="go('index')">08　Archive <span>All entries</span></button></div></div><div class="line"><h3>Recent entries</h3><button onclick="go('index')">View all →</button></div>${cards(sorted(db.entries).slice(0,5))}`;return}}
 const sorted=a=>[...a].sort((a,b)=>b.date.localeCompare(a.date));
 function show(html){$('#modal').innerHTML='<div class="modal-head"><small>YOIN / ARCHIVE</small><button type="button" aria-label="关闭" onclick="closeModal()">×</button></div>'+html;$('#modal').showModal();$('#modal').scrollTop=0}function closeModal(){const m=$('#modal');if(m.discard)return m.discard();m.close();return true}function field(n,l,v='',type='text'){return `<label>${l}<input name="${n}" type="${type}" value="${esc(v)}"></label>`}function area(n,l,v=''){return `<label class="wide">${l}<textarea name="${n}">${esc(v)}</textarea></label>`}
 function readCover(file){
@@ -996,7 +1043,7 @@ async function prepareCover(file){
  const compressed=canvas.toDataURL('image/webp',.87);
  return ratio===1&&data.length<compressed.length&&!/avif|bmp/.test(file.type)?data:compressed;
 }
-function edit(id,chosen,recordDate){
+function edit(id,chosen,recordDate,recommendation){
  const modal=$('#modal');
  if(modal.open&&!closeModal())return;
  if(!id&&!chosen){
@@ -1006,7 +1053,11 @@ function edit(id,chosen,recordDate){
  const previous=db.entries.find(e=>e.id===id);
  if(id&&!previous)return;
  const initial=previous||{cat:chosen,date:recordDate||recordDay(localDay()),status:'已完成'};
- const key='yoin-entry-draft-v1/'+(cloudSession?.user?.id||'local')+'/'+(id||'new-'+chosen+(recordDate?'/'+recordDate:''));
+ if(recommendation){
+  const {title,creator,year,cover,link,summary,isbn}=recommendation.pick;
+  Object.assign(initial,{title,creator,year,cover,link,description:summary,status:'想体验'});
+ }
+ const key='yoin-entry-draft-v1/'+(cloudSession?.user?.id||'local')+'/'+(id||'new-'+chosen+(recordDate?'/'+recordDate:'')+(recommendation?'/pick-'+recommendation.week:''));
  const position={y:scrollY};
  const options=(list,selected)=>list.map(([value,label])=>`<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(label)}</option>`).join('');
  show(`<form id="editor" class="book-editor">
@@ -1238,6 +1289,10 @@ function edit(id,chosen,recordDate){
   const norm=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,'');
   const duplicate=db.entries.some(other=>other.id!==id&&other.cat===a.cat&&
    (norm(other.title)===norm(a.title)||(a.isbn&&bookISBN(a.isbn)&&bookISBN(a.isbn)===bookISBN(other.isbn))||(a.link&&other.link===a.link)));
+  if(recommendation&&(recommendation.owner!==window.discovery.account()||duplicate||
+    (window.discovery.sameWork(a,recommendation.pick)&&window.discovery.match(recommendation.pick)))){
+   alert('作品已在档案中或登录账户已变化，请关闭后检查。');return;
+  }
   if(duplicate&&(!previous||previous.title!==a.title||previous.cat!==a.cat)&&!confirm('档案中已有相似作品。作为不同版本、重读或重看记录继续保存？'))return;
   busy=true;submit.disabled=true;
   a.id=id||crypto.randomUUID();
