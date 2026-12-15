@@ -50,6 +50,13 @@ h1,h2,.art strong,.issue b,.stats b{font-family:Inter,Arial,Helvetica,sans-serif
 /* Keep editorial highlight clear of preceding line */
 .editorial-note strong{line-height:1.12;overflow:visible}
 .editorial-note strong span{display:inline-block;line-height:1.08;padding:.06em .08em .09em;margin-top:.06em}
+
+/* Contain the oversized masthead and isolate navigation hit testing */
+#nav{position:relative;z-index:5;isolation:isolate;cursor:default;user-select:none;-webkit-user-select:none}
+#page{position:relative;z-index:0;display:flow-root;min-width:0}
+h1.home-masthead{display:block;position:relative;max-width:100%;line-height:1.04;overflow:hidden;cursor:default;user-select:none;-webkit-user-select:none;pointer-events:none}
+h1.home-masthead + .line{user-select:none;-webkit-user-select:none;cursor:default}
+@media(max-width:700px){#nav{position:sticky;top:0}h1.home-masthead{line-height:1.04}}
 </style><main><header><small>Independent cultural journal</small><small>Vol. 01 / 2027</small></header><nav id="nav"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><div><button onclick="backup()">导出</button> <button onclick="document.querySelector('#import').click()">导入</button><input hidden type="file" id="import" accept=".json"></div></footer><p class="muted" id="notice"></p></main><div class="mobilebar"><button onclick="go('home')">Home</button><button onclick="go('index')">Index</button><button class="add-record" aria-label="New Entry" onclick="edit()">＋</button><button onclick="go('issues')">Issues</button><button onclick="go('settings')">Settings</button></div><dialog id="modal"></dialog><script>
 const cats=[['books','Reading Room','阅读室'],['films','Cinema','放映室'],['music','Listening Room','聆听室'],['games','Playground','游戏室'],['stage','On Stage','剧场'],['notes','Marginalia','随笔与摘抄']];const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let db={entries:[],issues:{},letter:''};try{let x=JSON.parse(localStorage.getItem('yoin-journal-v2'));if(x&&Array.isArray(x.entries))db=x}catch{}
 let lookupSeq=0;
