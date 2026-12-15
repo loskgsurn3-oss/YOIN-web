@@ -1,50 +1,76 @@
-# YOIN · Discover
+# Discover · DeepSeek 部署手册
 
-## 上线边界
+前端可独立运行。只有完成后端部署、加入白名单、启用总开关并由用户主动开启推荐后，才允许生成。无需定时任务。所有密钥只填入 Supabase，禁止写入仓库、网页、聊天或本地存储。
 
-GitHub Pages 发布前端后，无需 API 即可根据本机档案查看 Cultural DNA。无档案时显示引导，线索不足时少列关键词。首页只显示已启用且有本周正式周刊的预览。没有样例周刊或前端密钥。云端功能需要以下独立部署，**请先确认迁移范围、外部数据处理及费用**。本次不运行生产 SQL、不部署函数、不设定时任务、不调用付费模型。
+## 生产部署顺序
 
-## 文件与数据流
+每步验证成功后再继续。项目标识为 `qfdbfkrfssckzpccitlp`。以下链接均指向此项目。
 
-- [完整 SQL](supabase/discovery.sql) 在单个事务中新建用户设置与画像、不可覆盖的周刊、可撤销的反馈三张表及一个服务端 RPC。启用 RLS，撤销匿名与登录角色的表访问和 RPC 执行权限。原表 yoin_entries 不变。
-- [Edge Function](supabase/functions/discovery/index.ts) 通过 Supabase Auth 的 GET /auth/v1/user 验证每次 POST 的 Bearer。用户 ID 仅取验证结果。以用户 JWT 读取 yoin_entries 中本人 archive-v1 的 data.entries 和 updated_at。服务角色仅用于调用固定的发现功能 RPC。浏览器只发送操作及必要参数，不向函数提交档案副本、用户 ID 或生成结果。
-- [画像](supabase/functions/discovery/core.js) 用已完成、愿望、个人评分加权，依据作品、类别、创作者、年代、地区、语言、类型和标签提取线索。跨媒介连接要求有共同证据。负向反馈影响探索方向与候选。手动更新每 10 分钟一次，无模型费用。打开页面时按本地档案重新计算，云端生成和手动更新时保存版本化画像。其他设备登录、重新进入前台或刷新后拉取，版本不同时按本机档案重算。
-- [生成](supabase/functions/discovery/ai.js) 将画像、最近 30 条作品的白名单字段、最近 25 条反馈的类别、选择与创作者、最近 24 个推荐原名用于候选提议。仅另行授权后发送每条 notes 前 160 个字符。不发送封面文件、其他笔记字段或账号信息。私人标签、标题仍可能包含敏感信息。请求设置 store 为 false，供应商的安全日志保留仍受其政策约束。撤销授权不能收回已发送的请求。
-- [核验](supabase/functions/discovery/catalog.js) 仅向目录查询候选作品信息。首版书籍限 Open Library 英文原著，电影由 TMDB 原名、导演和年份核对，音乐限 Apple 美国目录专辑。标题相同时只显示一次。检查来源、封面响应、档案和全部历史周刊。标题别名不完整可能漏掉异译，保守匹配可能排除同名作品。三类均核实后才请求主题、中文介绍和理由。文案经格式检查，仍可能有模型误读。核验失败保留上一期。
-- [前端](discovery.js) 按周一日期关联每期及反馈。Wishlist 预填现有表单，用户保存后按原流程同步。反馈不改变评分。关闭推荐同时撤销笔记授权，保留已发行内容。清除操作删除该账号的推荐、反馈与云端画像，关闭生成，保留原档案、Wishlist、限流信息及编号计数。本地仍能从原档案计算画像。
+### 1 · 只读检查
 
-## 确认后的部署顺序
+打开 [SQL Editor](https://supabase.com/dashboard/project/qfdbfkrfssckzpccitlp/sql/new)，新建查询，复制 [discovery-preflight.sql](supabase/discovery-preflight.sql) 全文，点击 Run。只返回五个布尔值。不应有 false 或 null。此查询仅确认存在读取策略，仍需在 [Policies](https://supabase.com/dashboard/project/qfdbfkrfssckzpccitlp/auth/policies) 核实 yoin_entries 对登录用户的 SELECT 策略限制为本人 user_id，且没有其他宽松策略。若同名表或 RPC 已存在，请先比对版本，不要删除重建。
 
-1. 在 Supabase Dashboard 核对项目 qfdbfkrfssckzpccitlp 及现有 yoin_entries 的 user_id、id、data、updated_at 和按用户隔离的读取权限。先备份。在测试项目演练后，使用 SQL Editor 执行上方完整 SQL 一次。无需 db push。
-2. Edge Functions → Secrets 设置下表参数。密钥只填后台，勿提交仓库、聊天、前端或 localStorage。先保持总开关关闭。
+### 2 · 一次性建表
 
-|环境变量|值或用途|
-|---|---|
-|SUPABASE_URL、SUPABASE_ANON_KEY、SUPABASE_SERVICE_ROLE_KEY|托管函数运行时内置，确认可用|
-|YOIN_AI_ENABLED|默认关闭，仅 true 开启生成|
-|YOIN_AI_USER_IDS|从 Authentication → Users 复制允许使用模型的用户 UUID，多个用英文逗号分隔，缺省无人可生成|
-|YOIN_ORIGIN|默认 https://loskgsurn3-oss.github.io ，不带末尾斜杠及仓库路径|
-|OPENAI_API_KEY|独立 API 项目的服务端密钥，配置预算提醒及速率限制|
-|YOIN_MODEL|可选，默认 gpt-4.1-mini，需支持结构化输出|
-|TMDB_READ_TOKEN|TMDB API Read Access Token，不含 Bearer 前缀|
-|YOIN_CONTACT|Open Library 请求标识所用的公开联系邮箱|
+确认项目备份、档案表权限和预检结果后，在同一个 SQL Editor 新查询中执行一次 [完整 discovery.sql](supabase/discovery.sql)。脚本在单个事务中新建三张表与一个 RPC，不修改 yoin_entries。无需 db push。完成后运行以下检查，三行均应为 true、false、false。第二条查询应为 false、false、true。
 
-3. 在仓库根目录使用 Supabase CLI。函数自行向 Auth 验证令牌，关闭网关的旧 JWT 校验不等于允许匿名读取。
+```sql
+select relname, relrowsecurity,
+ has_table_privilege('anon',oid,'SELECT') as anon_read,
+ has_table_privilege('authenticated',oid,'SELECT') as user_read
+from pg_class where relnamespace='public'::regnamespace
+and relname in ('yoin_discovery_users','yoin_editions','yoin_discovery_feedback');
+select has_function_privilege('anon','public.yoin_discovery(uuid,text,jsonb)','EXECUTE'),
+ has_function_privilege('authenticated','public.yoin_discovery(uuid,text,jsonb)','EXECUTE'),
+ has_function_privilege('service_role','public.yoin_discovery(uuid,text,jsonb)','EXECUTE');
+```
+
+### 3 · 部署函数，总开关保持关闭
+
+打开 [Edge Functions](https://supabase.com/dashboard/project/qfdbfkrfssckzpccitlp/functions)，确认现有 book-search 保留。新建名为 discovery 的函数，在网页编辑器内按 [函数目录](supabase/functions/discovery) 添加同级的 index.ts、core.js、catalog.js、ai.js，逐个复制同名文件全文。选择 Deploy。仅对 discovery 关闭旧版网关 Verify JWT with legacy secret，函数会向 Auth 的 /auth/v1/user 校验每个 POST。无需更改 book-search。若网页编辑器不支持多文件，在最新仓库根目录使用 Supabase CLI 代替网页部署。
 
 ```sh
 supabase login
 supabase functions deploy discovery --project-ref qfdbfkrfssckzpccitlp --no-verify-jwt
 ```
 
-4. 先验证无令牌 POST 返回 401。使用两个独立测试账号验证空历史、设置隔离和手动画像，开关关闭时生成应返回 offline。核对 [TMDB 署名与标识](https://developer.themoviedb.org/docs/faq)、Apple 宣传素材与 Open Library 使用条款，按授权补充适用标识后再开放。This product uses the TMDB API but is not endorsed or certified by TMDB.
-5. **获得费用确认后** 将 YOIN_AI_ENABLED 设为 true。白名单用户登录、同步，在 Settings → Discovery 启用推荐，按需单独授权笔记。前往 Discover 点 Generate first edition。两台设备同时打开应只产生同一编号。测试反馈、撤销、关闭和跨周。停用所有新生成时将总开关改回 false，无需删除表或档案。
+无令牌检查应返回 401。本人登录后应能读取空状态。用户 ID 取自已验证的令牌，不采信客户端指定的身份。用用户令牌读取本人 archive-v1 和调用 book-search，服务密钥仅用于私有 RPC。
 
-## 周期与成本
+```sh
+curl -i -X POST https://qfdbfkrfssckzpccitlp.supabase.co/functions/v1/discovery -H 'Content-Type: application/json' -d '{"action":"state"}'
+```
 
-使用 Asia/Shanghai 周一 00:00 为界。首次手动生成成功后按新周首次访问触发，页面保持可见时每分钟检查周界。无人访问的周不补发，无需 Cron。数据库行锁、3 分钟生成租约和用户与周一日期的联合主键防止并发重复刊发。失败后间隔 5 分钟重试，每账号上海自然日最多 3 次生成尝试。后续若要求无人访问也发刊，可另行审批专用定时处理函数，按 UTC 周日 16:00 调用，验证调度凭证，逐个处理已授权白名单用户并复用同一锁。当前公开函数不接受替他人生成的参数。
+### 4 · 服务端变量和白名单
 
-每期正常两次模型请求，每次最多输出 1800 tokens。仅作估算，若每百万输入和输出 tokens 分别为 0.40 和 1.60 美元，合计输入 8000、输出 2400，则每期约 0.007 美元，每用户每月约 0.031 美元。失败请求、重试、实际模型单价、托管及目录服务配额另计，不是费用上限。启用前查阅 [OpenAI 价格](https://openai.com/api/pricing/) 和各服务条款。
+在 [Edge Functions → Secrets](https://supabase.com/dashboard/project/qfdbfkrfssckzpccitlp/functions/secrets) 添加以下名称与值。每个名称单独一行，不加引号。先保存 false。
+
+|名称|值|
+|---|---|
+|YOIN_AI_ENABLED|先填 false，完成检查后再改成 true|
+|DEEPSEEK_API_KEY|本人 DeepSeek API Key 原值，不加 Bearer|
+|TMDB_READ_TOKEN|TMDB API Read Access Token 原值，不加 Bearer，不是短 API Key|
+|YOIN_CONTACT|允许公开给 Open Library 的联系邮箱或项目联系页面|
+|YOIN_AI_USER_IDS|到 [Authentication → Users](https://supabase.com/dashboard/project/qfdbfkrfssckzpccitlp/auth/users) 复制本人账号 User UID。只填允许生成的 UUID，多人以半角逗号分隔，留空无人可生成|
+|YOIN_ORIGIN|可省略。默认 https://loskgsurn3-oss.github.io ，不含路径与末尾斜线|
+
+SUPABASE_URL、SUPABASE_ANON_KEY 和 SUPABASE_SERVICE_ROLE_KEY 为托管运行时内置变量。无需在前端或函数源码填写。无需 OpenAI 密钥。总开关只控制新模型调用，已有周刊仍可查看。
+
+### 5 · 小范围真实验收
+
+先用隔离的测试账号及非私人测试档案，检查未登录返回 401、不同用户不共享记录、未授权账号无法生成。确认现有 book-search 在登录后能查到中文译本，检查 [TMDB 署名要求](https://developer.themoviedb.org/docs/faq) 及目录素材许可。This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+只将测试账号加入白名单，确认付费预算后在 Secrets 修改 YOIN_AI_ENABLED 为 true。登录 [YOIN](https://loskgsurn3-oss.github.io/YOIN-web/)，确认同步成功，在 Settings → Discovery 启用推荐，私人笔记保持关闭。打开 Discover，点击 Generate first edition 一次。失败先检查函数日志的状态、授权与供应商余额，不要粘贴令牌或私人档案。需要停止新请求时将总开关改回 false。
+
+逐项打开 Source 核对标题、创作者、年份和版本。与已有作品及历史推荐比对，检查 Why this pick? 与 Cultural DNA 的 Cross-media Connections。手机和电脑登录同一测试账号并同时打开，编号和日期应相同。单端反馈后另一端回到前台或刷新应看到相同状态。另一个账号应无权读取。仅在测试账号验证清除历史及失败回退，不清除正式账号数据。验收通过后再将正式账号加入白名单。
+
+## 核验、隐私和费用
+
+- [核验代码](supabase/functions/discovery/catalog.js) 优先向既有 book-search 发出带用户 JWT 的 POST，查询中文版本并比对书名、作者、出版日期、豆瓣条目链接，封面不可用时尝试 ISBN。Open Library 补充原著。优先考虑中文、日韩文学及各国译作。只有来源提供原名时才作为独立原名显示，书籍年份采用所选版本日期。TMDB 核对电影原名、中文名、导演和上映年。Apple 支持多地区歌曲和专辑，含古典及器乐录音，核对表演者和录音发行年份。跨区回退可能只取得英文目录名。目录缺失、异译或版本年份差异可能漏选或漏判，无法核验三类时保留上期。
+- [本地画像](supabase/functions/discovery/core.js) 根据状态、评分、类别、创作者、年代、地区、语言、类型和标签计算。Reanalyse 每 10 分钟一次，不触发模型费用。每周生成时 [DeepSeek](supabase/functions/discovery/ai.js) 结合媒介之间的节奏、质感、氛围、叙事等关系推荐。含已有画像关键词的跨媒介观察可写入本期画像。改变档案或反馈后先按实际数据重算，下次周刊补充 AI 观察。生成文案仍可能误读作品。
+- 发送给模型的资料包括画像、最多 30 条精选作品元数据、25 条反馈摘要与 24 个历史推荐原名。题名和标签可能含私人信息。仅单独授权后发送每条 notes 前 160 个字符，其他笔记字段、账号和图片不发送。撤销不能收回已发出的内容。清除历史会删除本人周刊、反馈和云端画像，关闭推荐并保留原档案、Wishlist、编号和防滥用计数。
+- 使用 [DeepSeek JSON 模式](https://api-docs.deepseek.com/guides/json_mode)，固定 deepseek-flash，关闭思考。每次至多两次请求，输出上限分别为 2000 和 1200 tokens。每次 messages 的序列化输入上限 20000 UTF-8 字节，超限中止。字节上限并非精确 token 数。以 [官方价格](https://api-docs.deepseek.com/quick_start/pricing) 为准，若每百万输入和输出分别为 0.30 和 1.20 美元，两次合计输入 8000、输出 2400 tokens 约 0.0053 美元。重试可能另计费，示例不构成费用上限。
+- 上海周一切换，首次手动成功后每周首次访问触发。用户行锁、3 分钟租约和用户与周的联合主键防止重发。失败保留上期，无自动模型重试。两次尝试至少间隔 5 分钟，每用户每周最多 3 次尝试、6 次模型请求。清除历史不会重置当周限制。无人访问无需 Cron。
 
 ## 本地验证
 
-Node 24 下执行 `node --test tests/discovery.test.mjs`，测试替换网络请求，不需要 API Key。运行 `deno check supabase/functions/discovery/index.ts` 检查函数。模拟结果无法代替真实 Supabase 多设备、模型质量和第三方目录可用性验收。
+Node 24 执行 `node --test tests/discovery.test.mjs`。安装测试依赖 `npm install --no-save --package-lock=false @electric-sql/pglite@0.6.3` 后运行 `node tests/discovery-sql.mjs`，仅在内存数据库创建测试角色与表。执行 `deno check supabase/functions/discovery/index.ts` 检查函数。模拟测试无法代替真实 Supabase、DeepSeek 和 TMDB 验收。

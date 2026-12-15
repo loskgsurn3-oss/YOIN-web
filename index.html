@@ -1054,8 +1054,8 @@ function edit(id,chosen,recordDate,recommendation){
  if(id&&!previous)return;
  const initial=previous||{cat:chosen,date:recordDate||recordDay(localDay()),status:'已完成'};
  if(recommendation){
-  const {title,creator,year,cover,link,summary,isbn}=recommendation.pick;
-  Object.assign(initial,{title,creator,year,cover,link,description:summary,status:'想体验'});
+  const {title,creator,year,cover,link,summary,isbn,publisher,translator,published}=recommendation.pick;
+  Object.assign(initial,{title,creator,year,cover,link,isbn,publisher,translator,published,description:summary,status:'想体验'});
  }
  const key='yoin-entry-draft-v1/'+(cloudSession?.user?.id||'local')+'/'+(id||'new-'+chosen+(recordDate?'/'+recordDate:'')+(recommendation?'/pick-'+recommendation.week:''));
  const position={y:scrollY};

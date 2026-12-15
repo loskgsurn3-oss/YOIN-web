@@ -73,10 +73,10 @@ function picks(){
 }
 function settings(){
  const disabled=!!busy||!online;
- return `<h3>Discovery</h3><p>文化画像可在本机计算。开启周刊后，服务端会把精选档案字段和推荐反馈发送给 OpenAI，生成时向公开目录核对作品。首次生成后每周首次访问自动更新。</p>
+ return `<h3>Discovery</h3><p>文化画像可在本机计算。开启周刊后，服务端会把精选档案字段和推荐反馈发送给 DeepSeek，生成时向公开目录核对作品。首次生成后每周首次访问自动更新。</p>
  ${!owner?'<p>登录并同步档案后可设置云端推荐。</p>':!online&&!busy?'<p>周刊服务尚未连接，云端选项暂不可用。</p>':''}
  <label><input type="checkbox" data-pref="enabled" ${state.enabled?'checked':''} ${disabled?'disabled':''}> 启用每周个性化推荐</label>
- <label><input type="checkbox" data-pref="notes" ${state.notes?'checked':''} ${disabled||!state.enabled?'disabled':''}> 允许将私人笔记节选发送给 OpenAI 参与分析（默认关闭）</label>
+ <label><input type="checkbox" data-pref="notes" ${state.notes?'checked':''} ${disabled||!state.enabled?'disabled':''}> 允许将私人笔记节选发送给 DeepSeek 参与分析（默认关闭）</label>
  <p>最近分析 · ${profile?esc(new Date(profile.at).toLocaleString()):'—'} ${btn('analyse','Reanalyse','',!!busy||!profile)}</p>
  ${btn('clear','清除推荐历史及反馈','',disabled||!state.editions.length)}<p>Open Library · Apple Music · This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
 }
@@ -140,15 +140,15 @@ async function call(action,fields={}){
   }
  }catch(e){
   if(id!==request)return;
-  const messages={offline:'周刊服务尚未开启或当前账号未获授权。',sync:'正在同步档案，请稍后重试。',empty:'请先同步档案。',busy:'本期正在生成，请稍后刷新。',cooldown:'操作过于频繁，请稍后重试。',disabled:'请先启用推荐。',verification:'没有找到足够的可核实新作品，稍后可重试。'};
+  const messages={manual:'本周已尝试生成，稍后可手动重试。',limit:'本周生成次数已达上限。',budget:'输入超出本次分析预算，已停止生成。',model:'DeepSeek 未返回可用内容，已保留原有周刊。',offline:'周刊服务尚未开启或当前账号未获授权。',sync:'正在同步档案，请稍后重试。',empty:'请先同步档案。',busy:'本期正在生成，请稍后刷新。',cooldown:'操作过于频繁，请稍后重试。',disabled:'请先启用推荐。',verification:'没有找到足够的可核实新作品，稍后可重试。'};
   error=messages[e.message]||'暂时无法完成操作，已保留原有内容。请稍后再试。';
-  if(action==='generate')retry=Date.now()+300000;
+  if(action==='generate')retry=Date.now()+(e.message==='manual'?0:300000);
   if(action==='state')lastRead=Date.now();
   return;
  }finally{
   if(id===request){busy='';paint()}
  }
- if(action==='state'&&state.editions.length&&canGenerate())void call('generate');
+ if(action==='state'&&state.editions.length&&!state.attempted&&canGenerate())void call('generate',{auto:true});
 }
 function mount(force=false){
  if(owner!==account())reset();
@@ -158,7 +158,7 @@ function mount(force=false){
  if(!owner||busy)return;
  if(cloudBusy){clearTimeout(mount.timer);mount.timer=setTimeout(()=>mount(force),800);return}
  if(force||Date.now()-lastRead>60000)void call('state');
- else if(state.editions.length&&canGenerate())void call('generate');
+ else if(state.editions.length&&!state.attempted&&canGenerate())void call('generate',{auto:true});
 }
 function reanalyse(){
  const key='yoin-discovery-analysis/'+(owner||'local');
@@ -174,7 +174,7 @@ document.addEventListener('change',e=>{
  const field=e.target.dataset.pref;
  if(!field||!e.target.closest('#discoverySettings'))return;
  const value=e.target.checked;
- if(value&&!confirm(field==='notes'?'同意以后生成周刊时将私人笔记节选发送给 OpenAI？':'启用推荐并允许将作品资料、评分、标签和反馈发送给 OpenAI？首次生成需另行点击，之后每周首次访问自动更新。')){paint();return}
+ if(value&&!confirm(field==='notes'?'同意以后生成周刊时将私人笔记节选发送给 DeepSeek？':'启用推荐并允许将作品资料、评分、标签和反馈发送给 DeepSeek？首次生成需另行点击，之后每周首次访问自动更新。')){paint();return}
  void call('settings',{field,value});
 });
 document.addEventListener('click',e=>{

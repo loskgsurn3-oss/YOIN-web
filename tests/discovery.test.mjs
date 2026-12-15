@@ -23,13 +23,18 @@ const candidate={original:'Example',creator:'Artist',year:2001,aliases:[]};
 test('Two model calls, three catalogues, redirects, duplicates and mismatches',async t=>{
  let calls=0,redirect='https://archive.org/download/example',year=2001;
  const cats=['books','films','music'];
- t.mock.method(globalThis,'fetch',async input=>{
+ t.mock.method(globalThis,'fetch',async (input,options)=>{
   const u=new URL(input);
   switch(u.hostname){
-   case 'api.openai.com':{
+   case 'api.deepseek.com':{
+    const body=JSON.parse(options.body);
+    assert.equal(body.model,'deepseek-flash');
+    assert.equal(body.max_tokens,calls===0?2000:1200);
+    assert.equal(body.response_format.type,'json_object');
+    assert.equal(body.thinking.type,'disabled');
     calls++;
     const data=Object.fromEntries(cats.map(k=>[k,calls===1?[candidate]:{summary:'简介',reason:'理由'}]));
-    return Response.json({choices:[{message:{content:JSON.stringify({...data,theme:'Paper Trails'})}}]});
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({...data,theme:'Paper Trails',insight:'静谧的旋律与留白'})}}]});
    }
    case 'openlibrary.org':return Response.json({docs:[{key:'/works/OL1W',title:'Example',author_name:['Artist'],first_publish_year:year,cover_i:1}]});
    case 'covers.openlibrary.org':return Response.redirect(redirect);
@@ -42,7 +47,9 @@ test('Two model calls, three catalogues, redirects, duplicates and mismatches',a
    default:throw Error('unexpected network');
   }
  });
- const result=await generate({},[],{feedback:[],editions:[],notes:false},{},async()=>{});
+ const profile={keywords:['静谧'],connections:[]};
+ const result=await generate({},[],{feedback:[],editions:[],notes:false},profile,async()=>{});
+ assert.equal(profile.connections[0],'静谧的旋律与留白');
  assert.deepEqual(result.picks.map(x=>x.cat),cats);
  assert.equal(calls,2);
  const check=(excluded=[])=>verify('books',[candidate],excluded,{});
@@ -52,4 +59,48 @@ test('Two model calls, three catalogues, redirects, duplicates and mismatches',a
  year=2001;redirect='https://example.invalid/img';
  await assert.rejects(check(),/verification/);
  assert.ok(!fetch.mock.calls.some(x=>String(x.arguments[0]).includes('example.invalid')));
+});
+test('Douban uses reader JWT, handles translated edition and ISBN fallback',async t=>{
+ const cfg={book:{base:'https://project.invalid',anon:'public',auth:'Bearer user'}};
+ const x={...candidate,original:'채식주의자',zh:'素食者',creator:'한강',authorZh:'韩江'};
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+  if(url.startsWith('https://project.invalid')){
+   assert.equal(options.headers.Authorization,'Bearer user');
+   assert.equal(JSON.parse(options.body).query,'素食者');
+   return Response.json({success:true,results:[{title:'素食者',author:'[韩] 韩江',url:'https://book.douban.com/subject/123/',
+    publisher:'测试出版社',publishDate:'2021-09',originalTitle:'채식주의자',cover:'https://img3.doubanio.com/a.jpg',isbn:'9781234567890'}]});
+  }
+  assert.ok(!options.headers);
+  if(url.includes('doubanio'))return new Response(null,{status:403});
+  if(url.includes('/isbn/'))return new Response(null,{headers:{'Content-Type':'image/jpeg'}});
+  throw Error('unexpected');
+ });
+ const result=await verify('books',[x],[],cfg);
+ assert.equal(result.year,2021);
+ assert.equal(result.original,x.original);
+ assert.equal(result.title,x.zh);
+ assert.match(result.cover,/isbn/);
+ await assert.rejects(verify('books',[x],[{cat:'books',title:x.zh}],cfg),/verification/);
+ assert.equal(fetch.mock.calls.length,3);
+});
+test('Multilingual songs use the chosen storefront and track URL',async t=>{
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.startsWith('https://itunes.')){
+   const q=new URL(url).searchParams;
+   assert.equal(q.get('country'),'KR');
+   assert.equal(q.get('entity'),'song');
+   return Response.json({results:[{trackName:'밤편지',artistName:'아이유',releaseDate:'2017-03-24',kind:'song',trackViewUrl:'https://music.apple.com/kr/track',artworkUrl100:'https://is1-ssl.mzstatic.com/example.jpg'}]});
+  }
+  return new Response(null,{headers:{'Content-Type':'image/jpeg'}});
+ });
+ const x=await verify('music',[{kind:'song',country:'KR',creator:'아이유',original:'밤편지',year:2017}],[],{});
+ assert.equal(x.kind,'song');
+ assert.match(x.link,/track$/);
+});
+test('Invalid JSON or excessive input never triggers a paid retry',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'  '}}]}));
+ const run=profile=>generate({},[],{feedback:[],editions:[]},profile,async()=>{});
+ await assert.rejects(run({}),/model/);
+ await assert.rejects(run({description:'你'.repeat(9000)}),/budget/);
+ assert.equal(fetch.mock.calls.length,1);
 });

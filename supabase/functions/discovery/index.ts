@@ -40,18 +40,25 @@ Deno.serve(async req=>{
   if(action==='feedback'&&/^\d{4}-\d\d-\d\d$/.test(week)&&['books','films','music'].includes(cat)&&['seen','skip','undo'].includes(choice))
    return send(await rpc(action,{week,cat,choice}));
   if(!['generate','analyse'].includes(action))return reply({error:'invalid'},400);
-  const cfg={model:env('YOIN_MODEL')||'gpt-4.1-mini',openai:env('OPENAI_API_KEY'),tmdb:env('TMDB_READ_TOKEN'),contact:env('YOIN_CONTACT')};
+  const cfg={deepseek:env('DEEPSEEK_API_KEY'),book:{base,anon,auth},tmdb:env('TMDB_READ_TOKEN'),contact:env('YOIN_CONTACT')};
   if(action==='generate'&&!env('YOIN_AI_USER_IDS').split(',').map(id=>id.trim()).includes(uid))return reply({error:'offline'},403);
-  if(action==='generate'&&(env('YOIN_AI_ENABLED')!=='true'||!cfg.openai||!cfg.tmdb||!cfg.contact))return reply({error:'offline'},503);
+  if(action==='generate'&&(env('YOIN_AI_ENABLED')!=='true'||!cfg.deepseek||!cfg.tmdb||!cfg.contact))return reply({error:'offline'},503);
   const [row]=await read(path+'data,updated_at',anon,auth);
   const entries=row?.data?.entries?.filter((x:{title?:string})=>x?.title);
   if(!entries?.length)throw Error('empty');
-  const state=await rpc(action==='generate'?'claim':'state');
+  const state=await rpc(action==='generate'?'claim':'state',{auto:input.auto===true});
   ticket=state.ticket;
   if(action==='generate'&&!ticket)return send(state);
   const profile=analyse(entries,state.feedback);
   const version=row.updated_at;
-  if(action==='analyse')return send(await rpc('analyse',{profile,version}));
+  if(!profile)throw Error('empty');
+  if(action==='analyse'){
+   if(state.version===version&&state.profile?.insight){
+    Object.assign(profile,{insight:state.profile.insight});
+    profile.connections.unshift(state.profile.insight);
+   }
+   return send(await rpc('analyse',{profile,version}));
+  }
   async function stillAllowed(){
    const latest=await rpc('state');
    const [check]=await read(path+'updated_at',anon,auth);
@@ -63,7 +70,7 @@ Deno.serve(async req=>{
  }catch(err){
   if(ticket)await rpc('fail',{ticket}).catch(()=>null);
   const code=err instanceof Error?err.message:'failed';
-  const safe=['empty','busy','cooldown','disabled','verification','expired','model'].includes(code)?code:'failed';
+  const safe=['empty','busy','cooldown','disabled','verification','expired','model','budget','limit','manual'].includes(code)?code:'failed';
   return reply({error:safe},safe==='cooldown'?429:409);
  }
 });

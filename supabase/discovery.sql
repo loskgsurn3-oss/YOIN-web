@@ -12,7 +12,8 @@ create table public.yoin_discovery_users (
  lease_until timestamptz,
  retry_after timestamptz,
  attempts integer not null default 0,
- attempt_day date
+ attempt_week date,
+ published_week date
 );
 create table public.yoin_editions (
  user_id uuid not null references public.yoin_discovery_users(user_id) on delete cascade,
@@ -42,7 +43,6 @@ create function public.yoin_discovery(p_user uuid,p_action text,p jsonb default 
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  u public.yoin_discovery_users%rowtype;
- today date := (now() at time zone 'Asia/Shanghai')::date;
  monday date := date_trunc('week',now() at time zone 'Asia/Shanghai')::date;
  editions jsonb;
  feedback jsonb;
@@ -81,10 +81,14 @@ begin
   if not u.enabled then return jsonb_build_object('error','disabled');end if;
   if not exists(select 1 from public.yoin_editions where user_id=p_user and week=monday) then
    if u.lease_until>now() then return jsonb_build_object('error','busy');end if;
-   if u.retry_after>now() or (u.attempt_day=today and u.attempts>=3) then return jsonb_build_object('error','cooldown');end if;
+   if u.published_week=monday or (u.attempt_week=monday and u.attempts>=3) then return jsonb_build_object('error','limit');end if;
+   if u.attempt_week=monday and u.attempts>0 and coalesce((p->>'auto')::boolean,false) then
+    return jsonb_build_object('error','manual');
+   end if;
+   if u.retry_after>now() then return jsonb_build_object('error','cooldown');end if;
    ticket:=gen_random_uuid();
    update public.yoin_discovery_users set token=ticket,lease_until=now()+interval '3 minutes',
-    attempts=case when attempt_day=today then attempts+1 else 1 end,attempt_day=today,
+    attempts=case when attempt_week=monday then attempts+1 else 1 end,attempt_week=monday,
     retry_after=now()+interval '5 minutes' where user_id=p_user;
   end if;
  elsif p_action='finish' then
@@ -94,7 +98,7 @@ begin
   end if;
   insert into public.yoin_editions(user_id,week,number,edition)
     values(p_user,monday,u.next_number,p->'edition');
-  update public.yoin_discovery_users set next_number=next_number+1,profile=p->'profile',source_version=p->>'version',
+  update public.yoin_discovery_users set published_week=monday,next_number=next_number+1,profile=p->'profile',source_version=p->>'version',
     token=null,lease_until=null,retry_after=null where user_id=p_user;
  elsif p_action='fail' then
   update public.yoin_discovery_users set token=null,lease_until=null where user_id=p_user and token=(p->>'ticket')::uuid;
@@ -109,6 +113,7 @@ begin
   where f.user_id=p_user and pick->>'cat'=f.cat;
  return jsonb_build_object('enabled',coalesce(u.enabled,false),'notes',coalesce(u.notes,false),
   'editions',coalesce(editions,'[]'::jsonb),'feedback',coalesce(feedback,'[]'::jsonb),
+  'attempted',coalesce(u.attempt_week=monday,false),
   'profile',u.profile,'version',u.source_version,'week',monday,'ticket',ticket);
 end $$;
 revoke all on function public.yoin_discovery(uuid,text,jsonb) from public,anon,authenticated;
