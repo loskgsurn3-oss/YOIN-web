@@ -39,14 +39,26 @@ async function extraCatalog(cat,q){
  return [];
 }
 function configureTMDB(){const v=prompt('输入 TMDB API Read Access Token（仅保存在当前浏览器，不上传 GitHub）');if(v!==null){if(v.trim())localStorage.setItem('yoin-tmdb-token',v.trim());else localStorage.removeItem('yoin-tmdb-token');alert('设置已保存');}}
+async function bookSearch(q){
+ const aliases={'涅朵奇卡':'Netochka Nezvanova','涅托奇卡':'Netochka Nezvanova','涅朵奇卡·涅兹万诺娃':'Netochka Nezvanova'};
+ const terms=new Set([q]);if(aliases[q])terms.add(aliases[q]);
+ const wiki=await catalogJSON('https://zh.wikipedia.org/w/api.php?'+new URLSearchParams({action:'query',generator:'search',gsrsearch:q,gsrlimit:'4',prop:'langlinks',lllang:'en',format:'json',origin:'*'})).catch(()=>null);
+ for(const p of Object.values(wiki?.query?.pages||{})){if(p.title.includes(q)||q.includes(p.title)){for(const l of p.langlinks||[])if(l['*'])terms.add(l['*']);}}
+ const jobs=[...terms].slice(0,4).flatMap(t=>[
+ catalogJSON('https://openlibrary.org/search.json?'+new URLSearchParams({q:t,limit:'12',fields:'key,title,author_name,cover_i,first_publish_year,language'})).then(j=>(j.docs||[]).map(x=>({title:x.title,creator:(x.author_name||[]).join(' / '),cover:x.cover_i?'https://covers.openlibrary.org/b/id/'+x.cover_i+'-L.jpg':'',link:'https://openlibrary.org'+x.key,year:x.first_publish_year,language:(x.language||[]).join(' / '),source:'Open Library'}))),
+ extraCatalog('books',t)
+ ]);
+ const results=await Promise.allSettled(jobs);if(results.every(r=>r.status==='rejected'))throw Error('书籍数据库连接失败，请检查网络后重试');
+ return results.flatMap(r=>r.status==='fulfilled'?r.value:[]);
+}
 async function lookupWork(){
  const form=$('#editor'),out=$('#lookupResults'),q=$('#lookupQuery').value.trim(),cat=form.elements.cat.value,seq=++lookupSeq;
  if(!q){out.textContent='请输入作品名称。';return}
  out.textContent='正在查找作品与封面…';
  try{
- let items=[];const extra=extraCatalog(cat,q).catch(()=>[]);
+ let items=[];const extra=cat==='books'?Promise.resolve([]):extraCatalog(cat,q).catch(()=>[]);
  try{if(cat==='books'){
- const r=await fetch('https://openlibrary.org/search.json?'+new URLSearchParams({q,limit:'15',fields:'key,title,author_name,cover_i,first_publish_year,language'}));if(!r.ok)throw Error('搜索服务暂不可用');const j=await r.json();items=j.docs.map(x=>({title:x.title,creator:(x.author_name||[]).join(' / '),cover:x.cover_i?'https://covers.openlibrary.org/b/id/'+x.cover_i+'-L.jpg':'',link:'https://openlibrary.org'+x.key,year:x.first_publish_year,language:(x.language||[]).join(' / ')}));
+ items=await bookSearch(q);
  }else if(cat==='films'||cat==='music'){
  const entity=cat==='music'?'album':'movie';
  const wikiPromise=cat==='films'?wikiFilms(q).catch(()=>[]):Promise.resolve([]);
@@ -55,7 +67,7 @@ async function lookupWork(){
  const seen=new Set();for(const x of results.flatMap(r=>r.status==='fulfilled'?r.value:[])){const title=x.collectionName||x.trackName,key=(title+'|'+x.artistName).toLowerCase();if(!title||seen.has(key))continue;seen.add(key);items.push({title,creator:x.artistName,cover:(x.artworkUrl100||'').replace(/100x100bb/, '600x600bb'),link:x.collectionViewUrl||x.trackViewUrl,year:x.releaseDate?.slice(0,4),genre:x.primaryGenreName,runtime:cat==='films'&&x.trackTimeMillis?Math.round(x.trackTimeMillis/60000):'',description:x.longDescription||x.shortDescription||''})}
  if(cat==='films')items=[...wiki,...items];
  }else{out.textContent='此栏目暂不支持联网检索，请手动填写或上传封面。';return}
- }catch(e){items=[];}
+ }catch(e){if(cat==='books')throw e;items=[];}
  const more=await extra;items=[...more,...items];const seenAll=new Set();items=items.filter(x=>{const k=(x.title+'|'+(x.year||'')).toLowerCase();if(seenAll.has(k))return false;seenAll.add(k);return true});
  if(seq!==lookupSeq||$('#editor')!==form)return;
  items=items.slice(0,24);out.innerHTML='';if(!items.length){out.textContent='没有找到作品，试试原文名或英文名，也可手动上传。';return}
