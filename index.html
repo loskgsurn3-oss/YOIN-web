@@ -145,7 +145,142 @@ h1.home-masthead + .line{user-select:none;-webkit-user-select:none;cursor:defaul
  #editor .cover-tools button{text-align:left;min-height:36px;border-color:#ccc;font-size:13px}
  #editor #coverHint{font-size:10px}
 }
-</style><main><header><small>Independent cultural journal</small><small>Vol. 01 / 2027</small></header><nav id="nav"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><div><button onclick="backup()">导出</button> <button onclick="document.querySelector('#import').click()">导入</button><input hidden type="file" id="import" accept=".json"></div></footer><p class="muted" id="notice"></p></main><div class="mobilebar"><button onclick="go('home')">Home</button><button onclick="go('index')">Index</button><button class="add-record" aria-label="New Entry" onclick="edit()">＋</button><button onclick="go('issues')">Issues</button><button onclick="go('settings')">Settings</button></div><dialog id="modal"></dialog><script>
+/* Days in Frames */
+.frames{--ink:#141312;--pink:#f2a5bc;--rule:#cdcac5;color:var(--ink);padding:22px 0 38px}
+.frames button{border:none;background:transparent;color:inherit;padding:0;min-width:0;min-height:42px}
+.frames button:hover{background:#fcf0f3}
+.frames :focus-visible{outline:2px solid #a23556;outline-offset:-2px}
+.frames .folio,.frames .controls,.frames .daily-top,.frames .ledger{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.frames .folio{border-top:5px solid;padding-top:9px}
+.frames small{font-size:10px;letter-spacing:.15em;line-height:1.5}
+.frames .mast{display:flex;justify-content:space-between;align-items:center;margin:12px 0 18px}
+.frames h1{font:900 clamp(90px,16vw,202px)/.86 Arial,sans-serif;letter-spacing:-.09em;margin:0 0 0 -.044em}
+.frames .mast em{display:block;font:italic clamp(21px,3vw,38px)/1.12 Georgia,serif;margin-top:12px;letter-spacing:-.04em}
+.frames .imprint{display:flex;align-items:center;gap:2vw;flex-direction:row-reverse}
+.frames .imprint b{font:italic clamp(35px,6vw,80px)/1 Georgia,serif;letter-spacing:-.065em}
+.frames .seal{display:grid;place-content:center;text-align:center;background:var(--pink);width:clamp(68px,8vw,102px);aspect-ratio:1;border-radius:50%;transform:rotate(10deg);font:800 26px/1 Arial}
+.frames .seal small{border-bottom:1px solid;margin-bottom:4px}
+.frames .controls{border-block:1px solid;flex-wrap:wrap;padding:6px 0}
+.frames .period,.frames .filters{display:flex;align-items:center;gap:4px}
+.frames .period button{width:42px;font-size:20px}
+.frames .period .today-link{font:italic 17px Georgia;width:auto;padding:0 10px;text-decoration:underline;text-underline-offset:4px}
+.frames select,.frames input{border:0;padding:4px;width:auto;min-height:42px;font:600 16px Arial;min-width:0}
+.frames input{width:87px;font-weight:400}
+.frames .filters button{padding:0 8px;font-size:13px;white-space:nowrap}
+.frames .filters sup{margin-left:4px;font-size:10px}
+.frames .filters [aria-pressed=true]{text-decoration:underline 4px var(--pink);text-underline-offset:5px;font-weight:bold}
+.frames .ledger{padding:10px 0 16px;flex-wrap:wrap;font-size:12px}
+.frames .ledger span{color:#65625f}
+.frames .sheet{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid;scroll-margin-top:12px}
+.frames .week{border-block:1px solid;padding:6px 0;text-align:center;font-weight:bold}
+.frames .week i{font-style:normal}
+.frames .slot,.frames .space{border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);min-width:0}
+.frames .sheet>:nth-child(7n+1){border-left:1px solid var(--rule)}
+.frames .slot{display:flex;flex-direction:column;text-align:left;height:clamp(100px,10.5vw,135px);padding:5px;gap:2px;position:relative}
+.frames .slot strong{font:600 13px/20px Arial;padding:0 4px;letter-spacing:.02em}
+.frames .slot[aria-current=date] strong{background:var(--pink)}
+.frames .slot[aria-pressed=true]{outline:1px solid;outline-offset:-1px;background:#faf8f5}
+.frames .slot:focus-visible{outline:2px solid #a23556}
+.frames .strip{display:flex;flex:1;min-height:0;width:100%;justify-content:center;align-items:center;padding-bottom:3px}
+.frames .frame{display:grid;width:100%;aspect-ratio:2/3;position:relative;background:#f2f0eb;overflow:hidden;isolation:isolate}
+.frames .strip .frame{height:100%;width:auto;max-width:96%;flex:none}
+.frames .strip.multi .frame{height:85%;max-width:45%;outline:1px solid #fff}
+.frames .multi .frame+.frame{margin-left:-13%;transform:translateY(4%)}
+.frames .frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#f7f6f3}
+.frames .frame .book-blank{display:none}
+.frames .frame:has(img) .initial{display:none}
+.frames .initial{position:absolute;inset:6%;display:grid;place-content:center;text-align:center;font:italic 20px Georgia;line-height:1;color:#625e58;border-block:1px solid #aaa49c}
+.frames .more{position:absolute;bottom:4px;right:4px;background:#fff;padding:1px 5px;font:600 12px/1.4 Arial}
+.frames .daily{border-top:4px solid;margin-top:32px;padding-top:10px;scroll-margin-top:14px}
+.frames .daily-top{border-bottom:1px solid;padding-bottom:10px}
+.frames .daily-top button{padding:0 12px;border:1px solid;font-size:13px}
+.frames .daily-top .add-day{background:var(--pink);border-color:var(--pink)}
+.frames .daily-top .add-day:hover{border-color:var(--ink)}
+.frames .spread{display:grid;grid-template-columns:24% minmax(0,1fr);gap:3%;padding-top:20px}
+.frames .day-heading{font:italic clamp(72px,13vw,160px)/.9 Georgia,serif;letter-spacing:-.07em;margin:0}
+.frames .weekday{display:block;margin-top:14px}
+.frames .quiet{font:italic clamp(24px,4vw,48px)/1.3 Georgia,serif;letter-spacing:-.035em;margin:12px 0}
+.frames .daily-item{display:grid;grid-template-columns:clamp(78px,11vw,135px) minmax(0,1fr);gap:20px;text-align:left;width:100%;padding:16px 0;border-bottom:1px solid var(--rule);align-items:start;overflow-wrap:anywhere}
+.frames .daily-item:first-child{padding-top:0}
+.frames .daily-item strong{display:block;letter-spacing:-.035em;font-size:clamp(18px,2.5vw,32px);line-height:1.2;margin:6px 0}
+.frames .byline,.frames .rating,.frames .excerpt{display:block}
+.frames .excerpt{font:italic 16px/1.6 Georgia,serif;margin-top:10px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@media(prefers-reduced-motion:no-preference){
+ .frames .spread{animation:frames-in .18s ease-out}
+ @keyframes frames-in{from{opacity:.4}to{opacity:1}}
+}
+@media(max-width:1050px){
+ .frames .controls{gap:0}
+ .frames .period,.frames .filters{width:100%;justify-content:space-between}
+ .frames .filters{border-top:1px solid var(--rule)}
+}
+@media(max-width:700px){
+ #nav .calendar-link{order:-1}
+ #nav button:first-child{order:-2}
+ .frames{padding-top:14px}
+ .frames .mast{margin:12px 0}
+ .frames h1{font-size:23vw}
+ .frames .imprint{flex-direction:column;align-items:end;gap:6px}
+ .frames .seal{width:55px;font-size:18px}
+ .frames .imprint b{font-size:30px}
+ .frames small{font-size:9px;letter-spacing:.09em}
+ .frames .period{gap:0}
+ .frames .period button{width:36px}
+ .frames .period .today-link{padding:0 3px;font-size:15px}
+ .frames input{width:66px}
+ .frames select{max-width:32%}
+ .frames .filters{gap:0}
+ .frames .filters button{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;font-size:clamp(10px,2.8vw,13px);padding:0;line-height:1.6}
+ .frames .filters [aria-pressed=true]{text-decoration:none;background:#fbe9ef}
+ .frames .filters sup{margin:0;font-size:10px}
+ .frames .ledger{gap:4px;padding:7px 0;font-size:11px}
+ .frames .sheet,.frames .daily{scroll-margin-top:84px}
+ .frames .week i{display:none}
+ .frames .slot{height:clamp(68px,19vw,99px);padding:2px;gap:1px}
+ .frames .slot strong{font:600 11px/16px Arial;padding:0 2px}
+ .frames .multi .frame+.frame{margin-left:-24%}
+ .frames .strip.multi .frame{height:80%;max-width:52%}
+ .frames .initial{font-size:13px}
+ .frames .more{font-size:10px;padding:0 2px;right:1px;bottom:1px}
+ .frames .daily{margin-top:18px}
+ .frames .daily-top button{font-size:12px;padding:0 7px}
+ .frames .spread{grid-template-columns:19% minmax(0,1fr);gap:4%;padding-top:14px}
+ .frames .day-heading{font-size:16vw}
+ .frames .weekday{overflow-wrap:anywhere}
+ .frames .daily-item{grid-template-columns:27% minmax(0,1fr);gap:10px;font-size:12px}
+ .frames .excerpt{font-size:14px}
+}
+.frames .controls{scroll-margin-top:8px}
+.frames .imprint b{padding-right:.09em}
+.frames .mast{overflow:clip;padding:3px 0}
+.frames .weekday i{font-style:normal}
+@media(min-width:701px) and (max-width:1160px){
+ #nav:has(.calendar-link){column-gap:6px}
+ #nav:has(.calendar-link) button{padding-inline:5px}
+}
+@media(max-width:700px){
+ .frames .controls{scroll-margin-top:80px}
+ .frames .weekday i{display:none}
+ .frames .strip.multi .initial{align-content:start;font-size:9px;padding-top:3px}
+ .frames .strip.multi .frame+.frame{margin-left:-17%}
+ .frames .strip.multi .frame{max-width:43%;height:74%}
+ .frames .strip.multi .frame:first-child:nth-last-child(2){max-width:52%}
+ .frames .strip.multi .frame:first-child:nth-last-child(2)+.frame{max-width:52%}
+ .frames .sheet{margin-inline:-6px}
+}
+@media(max-width:350px){
+ .frames .sheet{margin-inline:-10px}
+ .frames .filters{margin-inline:-10px;width:calc(100% + 20px)}
+ .frames .period select{font-size:14px}
+}
+@media(max-width:700px){
+ .frames{margin-inline:-10px;padding-inline:10px}
+ main:has(.frames) #nav{margin-inline:-10px;padding-inline:10px}
+ .frames .period input{appearance:textfield}
+ .frames .period input::-webkit-inner-spin-button{display:none}
+ .frames .daily{padding-bottom:12px}
+}
+</style><main><header><small>Independent cultural journal</small><small>Vol. 01 / 2027</small></header><nav id="nav"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><div><button onclick="backup()">导出</button> <button onclick="document.querySelector('#import').click()">导入</button><input hidden type="file" id="import" accept=".json"></div></footer><p class="muted" id="notice"></p></main><div class="mobilebar"><button onclick="go('home')">Home</button><button onclick="go('index')">Index</button><button class="add-record" aria-label="New Entry" onclick="view==='calendar'?edit(null,calendar.filter||undefined,recordDay(calendar)):edit()">＋</button><button onclick="go('issues')">Issues</button><button onclick="go('settings')">Settings</button></div><dialog id="modal"></dialog><script>
 const cats=[['books','Reading Room','阅读室'],['films','Cinema','放映室'],['music','Listening Room','聆听室'],['games','Playground','游戏室'],['stage','On Stage','剧场'],['notes','Marginalia','随笔与摘抄']];const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let db={entries:[],issues:{},letter:''};try{let x=JSON.parse(localStorage.getItem('yoin-journal-v2'));if(x&&Array.isArray(x.entries))db=x}catch{}
 let lookupSeq=0;
 async function wikiFilms(q){
@@ -314,7 +449,11 @@ async function lookupWork(){
  for(const x of items){const b=document.createElement('button');b.type='button';b.title=[x.title,x.creator,x.publisher,x.year,x.isbn].filter(Boolean).join(' · ');b.innerHTML=(x.cover?`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(x.cover)}" alt="${esc(x.title)}" onerror="this.outerHTML='<div class=&quot;lookup-placeholder&quot;>No cover</div>'">`:'<div class="lookup-placeholder">No cover</div>')+`<strong>${esc(x.title)}</strong><small>${esc(x.creator||'')}</small>`;b.onclick=()=>{form.elements.title.value=x.title;form.elements.creator.value=x.creator||'';form.elements.cover.value=x.cover||'';form.elements.link.value=x.link||'';for(const k of ['year','genre','runtime','language','description','publisher','translator','isbn','published'])if(form.elements[k])form.elements[k].value=x[k]||'';form.previewCover('已选中：'+x.title)};grid.append(b)}
  }catch(e){if(seq===lookupSeq&&$('#editor')===form)out.textContent='搜索失败：'+e.message+'。请检查网络，或手动上传封面。'}
 }
-const statusLabel=s=>({'想体验':'Wishlist','进行中':'In Progress','已完成':'Finished','搁置':'On Hold'}[s]||s);let view='home',month=1;const name=k=>cats.find(c=>c[0]===k)?.[2]||'';function save(){try{localStorage.setItem('yoin-journal-v2',JSON.stringify(db));$('#notice').textContent='已保存到此浏览器。';syncMeta.dirty=true;persistMeta();if(cloudReady)cloudPush();return true}catch{$('#notice').textContent='本地保存失败，请立即导出备份。'}}function go(v,m){view=v;if(m!==undefined)month=m;render();window.scrollTo(0,0)}function nav(){document.querySelectorAll('.mobilebar button').forEach((b,i)=>{const selected=['home','index',null,'issues','settings'][i]===view||(i===3&&view==='issue');b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}); $('#nav').innerHTML=[['home','YOIN'],...cats.map(c=>[c[0],c[1]]),['issues','Issues'],['index','Index'],['settings','Settings']].map(c=>`<button class="${view===c[0]?'active':''}" onclick="go('${c[0]}')">${c[1]}</button>`).join('')}
+const statusLabel=s=>({'想体验':'Wishlist','进行中':'In Progress','已完成':'Finished','搁置':'On Hold'}[s]||s);let view='home',month=1;const name=k=>cats.find(c=>c[0]===k)?.[2]||'';function save(){try{localStorage.setItem('yoin-journal-v2',JSON.stringify(db));$('#notice').textContent='已保存到此浏览器。';syncMeta.dirty=true;persistMeta();if(cloudReady)cloudPush();return true}catch{$('#notice').textContent='本地保存失败，请立即导出备份。'}}function go(v,m){
+ if(view==='calendar')calendar.scroll=scrollY;
+ view=v;if(m!==undefined)month=m;render();window.scrollTo(0,v==='calendar'?calendar.scroll:0)}function nav(){
+ $('main>header small:last-child').textContent=view==='calendar'?'Cultural Calendar':'Vol. 01 / 2027';
+ document.querySelectorAll('.mobilebar button').forEach((b,i)=>{const selected=['home','index',null,'issues','settings'][i]===view||(i===3&&view==='issue');b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}); $('#nav').innerHTML=[['home','YOIN'],...cats.map(c=>[c[0],c[1]]),['calendar','Calendar'],['issues','Issues'],['index','Index'],['settings','Settings']].map(c=>`<button class="${c[0]==='calendar'?'calendar-link ':''}${view===c[0]?'active':''}" onclick="go('${c[0]}')">${c[1]}</button>`).join('')}
 function cards(arr){return arr.length?`<div class="grid">${arr.map(x=>`<article class="entry" tabindex="0" onclick="detail('${esc(x.id)}')" onkeydown="if(event.key==='Enter')this.click()"><div class="cover">${x.cat==='books'?bookImage(x):/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?`<img referrerpolicy="no-referrer" src="${esc(x.cover)}" alt="${esc(x.title)}" onerror="this.replaceWith(document.createTextNode(this.alt))">`:esc(x.title)}</div><small>${name(x.cat)} / ${esc(x.date)}</small><h3>${esc(x.title)}</h3><div>${esc(x.creator)}${x.year?' · '+esc(x.year):''}</div><div class="muted">${esc(statusLabel(x.status))} ${'★'.repeat(Math.max(0,Math.min(5,Number(x.rating)||0)))}</div></article>`).join('')}</div>`:'<div class="empty">A page waiting to be written.<br><span class="muted">这一页等待你的故事。</span></div>'}
 
 const cloudURL='https://qfdbfkrfssckzpccitlp.supabase.co', cloudKey='sb_publishable_vn38NrtNENEDbIPG2eEM4w_IHAuawKy';
@@ -345,7 +484,135 @@ async function cloudPull(){if(!cloudSession)return cloudLogin();if(cloudBusy)ret
 async function cloudPush(manual=false){if(!cloudSession){if(manual)cloudLogin();return}if(cloudBusy){cloudDirty=true;return}cloudStatus('同步中…');if(!manual&&!cloudReady)return;cloudBusy=true;cloudDirty=false;try{const row=await cloudRead();if(row&&row.updated_at!==cloudVersion){if(!manual){cloudReady=false;alert('云端已有其他设备的更新。本地记录仍保留，请先导出备份并处理冲突。');return}if(!confirm('云端档案与当前版本不同。确认用本地档案覆盖云端？'))return}else if(manual&&!confirm('确认上传当前本地档案？'))return;const stamp=new Date().toISOString(),payload={data:JSON.parse(JSON.stringify(db)),updated_at:stamp};let result;if(row){result=await cloudRequest(cloudPath()+'&updated_at=eq.'+encodeURIComponent(row.updated_at),'PATCH',payload,'return=representation');if(!result?.length)throw Error('云端版本已变化，请先备份并重新同步')}else{result=await cloudRequest('/rest/v1/yoin_entries','POST',{...payload,user_id:cloudSession.user.id,id:'archive-v1'},'return=representation')}cloudVersion=result[0].updated_at;cloudReady=true;syncMeta={user:cloudSession.user.id,version:cloudVersion,dirty:cloudDirty};persistMeta();cloudStatus('已同步 · '+new Date(cloudVersion).toLocaleString());$('#notice').textContent='云端同步成功。'}catch(e){cloudReady=false;cloudStatus('同步失败：'+e.message);$('#notice').textContent='云端同步失败，本地记录仍保留。';if(manual)alert(e.message)}finally{cloudBusy=false;if(cloudDirty&&cloudReady)cloudPush()}}
 function cloudLogout(){if(cloudBusy)return;cloudSession=null;persistSession();cloudReady=false;cloudVersion=null;render();}
 
-function render(){nav();let p=$('#page');if(view==='settings'){p.innerHTML='<h2>Settings.</h2><p>私人档案 / 数据管理</p><div class="line"><span>导出 JSON 备份</span><button onclick="backup()">导出</button></div><div class="line"><span>恢复备份</span><button onclick="document.getElementById(\'import\').click()">导入</button></div>'+cloudPanel()+'<div class="line"><span>TMDB 电影数据库</span><button onclick="configureTMDB()">配置 Token</button></div><p>电影资料来源包括 TMDB、Wikidata 与 Apple。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';return}if(view==='home'){p.innerHTML=`<h1 class="home-masthead">YOIN.</h1><div class="line"><span>Independent Cultural Journal</span><small>Dec 2026 – Dec 2027</small></div><div class="spread"><div class="home-cover"><div class="motion-cover"><img src="./cover.webp.png" alt="Things that stay with me. Read, watch, listen, live." width="1648" height="928"></div><div class="editorial-note"><small>THE ART OF NOTICING / 001</small><strong>Life is a<br><span>collection.</span></strong><small>READ · WATCH · LISTEN · LIVE</small></div></div><div class="toc"><small>TABLE OF CONTENTS</small><h2>Contents.</h2>${cats.map((c,i)=>`<button onclick="go('${c[0]}')"><span>0${i+1}　${c[1]}</span><span>${c[2]}</span></button>`).join('')}<button onclick="go('issues')">07　Monthly Issues <span>Issues</span></button><button onclick="go('index')">08　Index <span>Annual Index</span></button></div></div><div class="line"><h3>Recent entries</h3><button onclick="edit()">+ New Entry</button></div>${cards(sorted(db.entries).slice(0,5))}`;return}if(view==='issues'){p.innerHTML=`<h2>Monthly Issues.</h2><p>从2026年12月创刊号开始，记录十三个月。</p><div class="grid">${Array.from({length:13},(_,i)=>`<div class="issue" onclick="go('issue',${i})"><small>ISSUE ${String(i).padStart(3,'0')}</small><br><b>${String(i).padStart(2,'0')}</b><h3>${new Date(2027,i-1,1).toLocaleString('en',{month:'long'})}</h3><p>${esc(db.issues[i]?.title||'Untitled')} · ${monthly(i).length} entries</p></div>`).join('')}</div>`;return}if(view==='issue'){let x=db.issues[month]||{};p.innerHTML=`<div class="line"><button onclick="go('issues')">← Issues</button><div><button onclick="issueEdit()">Edit Issue</button> <button onclick="print()">Print / PDF</button></div></div><h1 style="font-size:clamp(70px,15vw,160px)">YOIN.</h1><div class="line"><small>ISSUE ${String(month).padStart(3,'0')} / ${month===0?2026:2027}</small><small>${new Date(2027,month-1,1).toLocaleString('en',{month:'long'})}</small></div><h2>${esc(x.title||'Untitled.')}</h2>${/^https?:\/\//i.test(x.cover||'')?`<img style="width:100%;max-height:480px;object-fit:cover" src="${esc(x.cover)}">`:''}<p class="prose">${esc(x.text||'本月卷首语尚未填写。')}</p>${cats.map(c=>{let a=monthly(month).filter(e=>e.cat===c[0]);return a.length?`<div class="line"><h3>${c[1]}</h3><small>${a.length} ENTRIES</small></div>${cards(a)}`:''}).join('')||cards([])}`;return}let all=view==='index',c=cats.find(c=>c[0]===view);p.innerHTML=`<small>YOIN / 2027 ARCHIVE</small><h2>${all?'Annual Index.':c[1]+'.'}</h2><p>${all?'DEC 2026 – DEC 2027 / Annual Index':c[2]}</p>${all?`<div class="stats">${cats.map(c=>`<div><b>${db.entries.filter(e=>e.cat===c[0]&&e.date>='2026-12-01'&&e.date<='2027-12-31').length}</b>${c[2]}</div>`).join('')}</div>`:''}<div class="toolbar"><input id="search" placeholder="Search works, creators, tags"><select id="filter" style="width:auto"><option value="">All Statuses</option>${['想体验','进行中','已完成','搁置'].map(s=>`<option value="${s}">${statusLabel(s)}</option>`).join('')}</select><button class="primary" onclick="edit()">+ New Entry</button></div><div id="results"></div>`;let update=()=>{let q=$('#search').value.toLowerCase(),s=$('#filter').value;$('#results').innerHTML=cards(sorted(db.entries.filter(e=>(all?(e.date>='2026-12-01'&&e.date<='2027-12-31'):e.cat===view)&&(!s||e.status===s)&&[e.title,e.creator,e.tags,e.notes].join(' ').toLowerCase().includes(q))))};$('#search').oninput=update;$('#filter').onchange=update;update()}
+// Days in Frames — dates here are local archive dates, independent of issue numbers.
+const frameMonths='January February March April May June July August September October November December'.split(' ');
+const frameWeek='Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.split(' ');
+const frameLabels={books:'Books',films:'Films',music:'Music',games:'Games',stage:'Stage',notes:'Notes'};
+const padDay=n=>String(n).padStart(2,'0');
+function localDay(){
+ const d=new Date();
+ return {year:d.getFullYear(),month:d.getMonth()+1,day:d.getDate()};
+}
+function recordDay({year,month,day}){
+ return [String(year).padStart(4,'0'),padDay(month),padDay(day)].join('-');
+}
+function monthDate(year,month,day){
+ const d=new Date();
+ d.setHours(12,0,0,0);
+ d.setFullYear(year,month-1,day);
+ return d;
+}
+const calendar={filter:'',scroll:0};
+function frameImage(x){
+ const label=Object.hasOwn(frameLabels,x.cat)?frameLabels[x.cat]:'Work';
+ const img=bookImage({title:x.title,cover:x.cover,isbn:x.cat==='books'?x.isbn:''});
+ return `<span class="frame" aria-hidden="true"><span class="initial">${label[0]}.</span>${img}</span>`;
+}
+function calendarPage(page){
+ if(!calendar.year)Object.assign(calendar,localDay());
+ const {year,month,day,filter}=calendar;
+ const count=monthDate(year,month+1,0).getDate();
+ const offset=(monthDate(year,month,1).getDay()+6)%7;
+ const today=recordDay(localDay()),prefix=recordDay(calendar).slice(0,8);
+ const entries=db.entries.filter(x=>typeof x.date==='string'&&x.date.startsWith(prefix));
+ const days=Array.from({length:count},()=>[]);
+ for(const x of entries){
+  const n=Number(x.date.slice(8));
+  if(days[n-1]&&x.date===prefix+padDay(n)&&(!filter||filter===x.cat))days[n-1].push(x);
+ }
+ const visible=days.flat(),finished=visible.filter(x=>x.status==='已完成').length;
+ const label=frameMonths[month-1],yearText=String(year).padStart(4,'0');
+ const filters=[['','All'],...Object.entries(frameLabels)].map(([code,name])=>{
+  const group=code?entries.filter(x=>x.cat===code):entries;
+  const done=group.filter(x=>x.status==='已完成').length;
+  return `<button data-filter="${code}" aria-pressed="${code===filter}" title="${done} finished · ${group.length-done} other">${name}<sup>${group.length}</sup></button>`;
+ }).join('');
+ const cells=days.map((items,i)=>{
+  const num=padDay(i+1),date=prefix+num;
+  return `<button class="slot" data-day="${i+1}" aria-label="${date} · ${items.length} entries" aria-pressed="${day===i+1}" ${date===today?'aria-current="date"':''}>
+   <strong>${num}</strong>${items.length?`<span class="strip ${items.length>1?'multi':''}">${items.slice(0,3).map(frameImage).join('')}</span>`:''}
+   ${items.length>3?`<span class="more">+${items.length-3}</span>`:''}</button>`;
+ }).join('');
+ const space='<span class="space" aria-hidden="true"></span>';
+ const now=localDay();
+ const years=new Set([year,...Array.from({length:21},(_,i)=>now.year+i-10)]);
+ for(const x of db.entries)if(/^\d{4}-/.test(x.date))years.add(Number(x.date.slice(0,4)));
+ page.innerHTML=`<section class="frames" aria-label="Cultural Calendar">
+  <div class="folio"><small>The monthly collection</small><small>YOIN &nbsp; / &nbsp; P. ${padDay(month)}</small></div>
+  <div class="mast">
+   <div><h1>${label.slice(0,3).toUpperCase()}.</h1><em>Days in Frames.</em></div>
+   <div class="imprint"><span class="seal"><small>Vol.</small>${padDay(month)}</span><b>${yearText}</b></div>
+  </div>
+  <div class="controls">
+   <div class="period">
+    <button id="prevFrame" aria-label="上个月" ${year===1&&month===1?'disabled':''}>←</button>
+    <select id="frameMonth" aria-label="月份">${frameMonths.map((m,i)=>`<option value="${i+1}" ${i+1===month?'selected':''}>${m}</option>`).join('')}</select>
+    <input id="frameYear" aria-label="年份" type="number" inputmode="numeric" list="frameYears" min="1" max="9999" value="${year}">
+    <datalist id="frameYears">${[...years].sort((a,b)=>a-b).map(y=>`<option value="${y}"></option>`).join('')}</datalist>
+    <button id="nextFrame" aria-label="下个月" ${year===9999&&month===12?'disabled':''}>→</button>
+    <button class="today-link" id="todayFrame">Today</button>
+   </div>
+   <div class="filters" role="group" aria-label="本月各类别记录数">${filters}</div>
+  </div>
+  <div class="ledger"><b>${visible.length} recorded &nbsp; / &nbsp; ${finished} finished &nbsp; / &nbsp; ${visible.length-finished} other</b><span>按记录日期归档 · Wishlist 不计入完成</span></div>
+  <div class="sheet" aria-label="${label} ${yearText}">${frameWeek.map(w=>`<small class="week" aria-label="${w}">${w.slice(0,3)}<i>${w.slice(3)}</i></small>`).join('')}
+   ${space.repeat(offset)}${cells}${space.repeat((7-(offset+count)%7)%7)}
+  </div>
+  <section class="daily" id="daily" aria-label="日期详情"></section>
+ </section>`;
+ function displayDay(n){
+  const items=days[n-1],weekday=frameWeek[(offset+n-1)%7];
+  const daily=$('#daily');
+  daily.innerHTML=`<div class="daily-top"><button id="backMonth">↑ ${label}</button><small>${padDay(n)} / ${padDay(month)} / ${yearText}</small><button class="add-day">+ Add entry</button></div>
+   <div class="spread"><div><h2 class="day-heading">${padDay(n)}</h2><small class="weekday">${weekday.slice(0,3)}<i>${weekday.slice(3)}</i></small></div>
+    <div>${items.map(x=>{
+     const stars=Math.max(0,Math.min(5,Number(x.rating)||0));
+     return `<button class="daily-item">${frameImage(x)}<span>
+      <small>${esc(frameLabels[x.cat]||x.cat)} · ${esc(statusLabel(x.status))}</small>
+      <strong>${esc(x.title)}</strong><span class="byline">${esc(x.creator)}</span>
+      <span class="rating" aria-label="评分 ${stars}">${stars?'★'.repeat(stars):'Unrated'}</span>
+      ${x.notes?`<span class="excerpt">${esc(String(x.notes).slice(0,240))}</span>`:''}
+     </span></button>`;
+    }).join('')||(filter&&entries.some(x=>x.date===recordDay(calendar))?'<p class="quiet">No matching entries.</p>':'<p class="quiet">A quiet day.</p>')}</div>
+   </div>`;
+  daily.querySelectorAll('.daily-item').forEach((b,i)=>b.onclick=()=>detail(items[i].id));
+  daily.querySelector('.add-day').onclick=()=>edit(null,filter||undefined,recordDay(calendar));
+  $('#backMonth').onclick=()=>{
+   $('.slot[aria-pressed=true]').focus({preventScroll:true});
+   $('.frames .controls').scrollIntoView({block:'start'});
+  };
+ }
+ displayDay(day);
+ page.querySelectorAll('.slot').forEach(b=>b.onclick=()=>{
+  calendar.day=Number(b.dataset.day);
+  $('.slot[aria-pressed=true]').setAttribute('aria-pressed','false');
+  b.setAttribute('aria-pressed','true');
+  displayDay(calendar.day);
+  $('#backMonth').focus({preventScroll:true});
+  $('#daily').scrollIntoView({block:'start'});
+ });
+ function move(y,m){
+  const d=monthDate(y,m,1);
+  calendar.year=d.getFullYear();calendar.month=d.getMonth()+1;
+  calendar.day=Math.min(day,monthDate(calendar.year,calendar.month+1,0).getDate());
+  calendarPage(page);
+ }
+ $('#prevFrame').onclick=()=>move(year,month-1);
+ $('#nextFrame').onclick=()=>move(year,month+1);
+ $('#todayFrame').onclick=()=>{Object.assign(calendar,localDay());calendarPage(page)};
+ $('#frameMonth').onchange=e=>move(year,Number(e.target.value));
+ const input=$('#frameYear');
+ input.onchange=()=>{
+  const y=Number(input.value);
+  if(Number.isInteger(y)&&y>=1&&y<=9999&&y!==year)move(y,month);
+  else input.value=year;
+ };
+ input.onkeydown=e=>{if(e.key==='Enter')input.blur()};
+ page.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{
+  calendar.filter=b.dataset.filter;calendarPage(page);
+ });
+}
+function render(){nav();let p=$('#page');if(view==='calendar'){calendarPage(p);return}if(view==='settings'){p.innerHTML='<h2>Settings.</h2><p>私人档案 / 数据管理</p><div class="line"><span>导出 JSON 备份</span><button onclick="backup()">导出</button></div><div class="line"><span>恢复备份</span><button onclick="document.getElementById(\'import\').click()">导入</button></div>'+cloudPanel()+'<div class="line"><span>TMDB 电影数据库</span><button onclick="configureTMDB()">配置 Token</button></div><p>电影资料来源包括 TMDB、Wikidata 与 Apple。This product uses the TMDB API but is not endorsed or certified by TMDB.</p>';return}if(view==='home'){p.innerHTML=`<h1 class="home-masthead">YOIN.</h1><div class="line"><span>Independent Cultural Journal</span><small>Dec 2026 – Dec 2027</small></div><div class="spread"><div class="home-cover"><div class="motion-cover"><img src="./cover.webp.png" alt="Things that stay with me. Read, watch, listen, live." width="1648" height="928"></div><div class="editorial-note"><small>THE ART OF NOTICING / 001</small><strong>Life is a<br><span>collection.</span></strong><small>READ · WATCH · LISTEN · LIVE</small></div></div><div class="toc"><small>TABLE OF CONTENTS</small><h2>Contents.</h2>${cats.map((c,i)=>`<button onclick="go('${c[0]}')"><span>0${i+1}　${c[1]}</span><span>${c[2]}</span></button>`).join('')}<button onclick="go('issues')">07　Monthly Issues <span>Issues</span></button><button onclick="go('index')">08　Index <span>Annual Index</span></button></div></div><div class="line"><h3>Recent entries</h3><button onclick="edit()">+ New Entry</button></div>${cards(sorted(db.entries).slice(0,5))}`;return}if(view==='issues'){p.innerHTML=`<h2>Monthly Issues.</h2><p>从2026年12月创刊号开始，记录十三个月。</p><div class="grid">${Array.from({length:13},(_,i)=>`<div class="issue" onclick="go('issue',${i})"><small>ISSUE ${String(i).padStart(3,'0')}</small><br><b>${String(i).padStart(2,'0')}</b><h3>${new Date(2027,i-1,1).toLocaleString('en',{month:'long'})}</h3><p>${esc(db.issues[i]?.title||'Untitled')} · ${monthly(i).length} entries</p></div>`).join('')}</div>`;return}if(view==='issue'){let x=db.issues[month]||{};p.innerHTML=`<div class="line"><button onclick="go('issues')">← Issues</button><div><button onclick="issueEdit()">Edit Issue</button> <button onclick="print()">Print / PDF</button></div></div><h1 style="font-size:clamp(70px,15vw,160px)">YOIN.</h1><div class="line"><small>ISSUE ${String(month).padStart(3,'0')} / ${month===0?2026:2027}</small><small>${new Date(2027,month-1,1).toLocaleString('en',{month:'long'})}</small></div><h2>${esc(x.title||'Untitled.')}</h2>${/^https?:\/\//i.test(x.cover||'')?`<img style="width:100%;max-height:480px;object-fit:cover" src="${esc(x.cover)}">`:''}<p class="prose">${esc(x.text||'本月卷首语尚未填写。')}</p>${cats.map(c=>{let a=monthly(month).filter(e=>e.cat===c[0]);return a.length?`<div class="line"><h3>${c[1]}</h3><small>${a.length} ENTRIES</small></div>${cards(a)}`:''}).join('')||cards([])}`;return}let all=view==='index',c=cats.find(c=>c[0]===view);p.innerHTML=`<small>YOIN / 2027 ARCHIVE</small><h2>${all?'Annual Index.':c[1]+'.'}</h2><p>${all?'DEC 2026 – DEC 2027 / Annual Index':c[2]}</p>${all?`<div class="stats">${cats.map(c=>`<div><b>${db.entries.filter(e=>e.cat===c[0]&&e.date>='2026-12-01'&&e.date<='2027-12-31').length}</b>${c[2]}</div>`).join('')}</div>`:''}<div class="toolbar"><input id="search" placeholder="Search works, creators, tags"><select id="filter" style="width:auto"><option value="">All Statuses</option>${['想体验','进行中','已完成','搁置'].map(s=>`<option value="${s}">${statusLabel(s)}</option>`).join('')}</select><button class="primary" onclick="edit()">+ New Entry</button></div><div id="results"></div>`;let update=()=>{let q=$('#search').value.toLowerCase(),s=$('#filter').value;$('#results').innerHTML=cards(sorted(db.entries.filter(e=>(all?(e.date>='2026-12-01'&&e.date<='2027-12-31'):e.cat===view)&&(!s||e.status===s)&&[e.title,e.creator,e.tags,e.notes].join(' ').toLowerCase().includes(q))))};$('#search').oninput=update;$('#filter').onchange=update;update()}
 const sorted=a=>[...a].sort((a,b)=>b.date.localeCompare(a.date));const monthly=m=>sorted(db.entries.filter(e=>e.date.startsWith(m===0?'2026-12':'2027-'+String(m).padStart(2,'0'))));function show(html){$('#modal').innerHTML='<div class="modal-head"><small>YOIN / ARCHIVE</small><button type="button" aria-label="关闭" onclick="closeModal()">×</button></div>'+html;$('#modal').showModal();$('#modal').scrollTop=0}function closeModal(){const m=$('#modal');if(m.discard)return m.discard();m.close();return true}function field(n,l,v='',type='text'){return `<label>${l}<input name="${n}" type="${type}" value="${esc(v)}"></label>`}function area(n,l,v=''){return `<label class="wide">${l}<textarea name="${n}">${esc(v)}</textarea></label>`}
 function readCover(file){
  return new Promise((resolve,reject)=>{
@@ -372,17 +639,17 @@ async function prepareCover(file){
  const compressed=canvas.toDataURL('image/webp',.87);
  return ratio===1&&data.length<compressed.length&&!/avif|bmp/.test(file.type)?data:compressed;
 }
-function edit(id,chosen){
+function edit(id,chosen,recordDate){
  const modal=$('#modal');
  if(modal.open&&!closeModal())return;
  if(!id&&!chosen){
-  show(`<h2>New entry.</h2><p>选择你想记录的作品类型。</p><div class="type-grid">${cats.map(c=>`<button onclick="edit(null,'${c[0]}')">${c[2]}<small>${c[1]}</small></button>`).join('')}</div>`);
+  show(`<h2>New entry.</h2><p>选择你想记录的作品类型。</p><div class="type-grid">${cats.map(c=>`<button onclick="edit(null,'${c[0]}','${recordDate||''}')">${c[2]}<small>${c[1]}</small></button>`).join('')}</div>`);
   return;
  }
  const previous=db.entries.find(e=>e.id===id);
  if(id&&!previous)return;
- const initial=previous||{cat:chosen,date:new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10),status:'已完成'};
- const key='yoin-entry-draft-v1/'+(cloudSession?.user?.id||'local')+'/'+(id||'new-'+chosen);
+ const initial=previous||{cat:chosen,date:recordDate||recordDay(localDay()),status:'已完成'};
+ const key='yoin-entry-draft-v1/'+(cloudSession?.user?.id||'local')+'/'+(id||'new-'+chosen+(recordDate?'/'+recordDate:''));
  const position={y:scrollY,q:$('#search')?.value,status:$('#filter')?.value};
  const options=(list,selected)=>list.map(([value,label])=>`<option value="${esc(value)}" ${value===selected?'selected':''}>${esc(label)}</option>`).join('');
  show(`<form id="editor" class="book-editor">
