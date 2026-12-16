@@ -27,7 +27,7 @@ export function candidates(book,entries){
  if(exact.length)return exact;
  return books.filter(e=>norm(book.creator)&&norm(book.creator)===norm(e.creator)&&norm(book.title)===norm(e.title));
 }
-function official(v,image=false){
+export function official(v,image=false){
  try{
   const u=new URL(image&&typeof v==='string'&&v.startsWith('//')?'https:'+v:v);
   if(image&&u.protocol==='http:'&&!u.port)u.protocol='https:';

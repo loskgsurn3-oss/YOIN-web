@@ -9,7 +9,7 @@ import {createProvider} from '../weread-provider.js';
 
 const root=new URL('../',import.meta.url);
 const host='127.0.0.1:18736';
-const files=new Set('index.html weread.js weread-core.js weread-provider.js weread.css discovery.js book-covers.js supabase/functions/discovery/core.js manifest.webmanifest icon-192.png icon-512.png cover.webp.png yoin-touch.png yoin-logo.svg'.split(' '));
+const files=new Set('index.html weread.js weread-core.js weread-mobile.js weread-provider.js weread.css discovery.js book-covers.js supabase/functions/discovery/core.js manifest.webmanifest icon-192.png icon-512.png cover.webp.png yoin-touch.png yoin-logo.svg'.split(' '));
 const types={html:'text/html',js:'text/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml',webmanifest:'application/manifest+json'};
 const fail=()=>{throw Error('unavailable')};
 export async function service({owner,key,dir,request=fetch,delay=2000}){

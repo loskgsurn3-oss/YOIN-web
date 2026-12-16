@@ -1,3 +1,4 @@
+import {mirror} from './weread-mobile.js';
 import provider from './weread-provider.js';
 import {candidates,dayCN,duration,project,syncDue} from './weread-core.js';
 
@@ -5,7 +6,8 @@ const empty=()=>({books:[],decisions:[],enabled:false});
 const account=()=>cloudSession?.user?.id||'';
 const now=()=>Math.floor(Date.now()/1000);
 let owner='',state=empty(),busy=false,message='',generation=0,pendingOpen=false;
-const connected=()=>!!(provider&&owner&&owner===account()&&state.connected);
+let phone=null;
+const connected=()=>!!(owner&&owner===account()&&state.connected);
 function model(){
  const {books,decisions}=connected()?state:empty();
  return project(db.entries,books,decisions);
@@ -45,7 +47,7 @@ function thumb(b){
 }
 function pending(m){
  const books=m.pending;
- if(!connected())return '';
+ if(!provider||!connected())return '';
  return `<details class="wr-pending"><summary>From WeRead · Pending imports (${books.length})</summary>
  ${books.map(b=>{
   const matches=candidates(b,db.entries);
@@ -61,12 +63,18 @@ function paint(){
  const settings=$('#wrSettings'),room=$('#wrRoom');
  if(settings){
   const live=connected();
-  settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?state.enabled?'Connected':'Paused':'Not connected'}</small></header>
+  if(!provider){
+   settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?'Paired · Read only':'Phone sync'}</small></header>
+    <p>${owner?'在电脑本机版启用手机同步，然后输入配对码。仅显示已确认的书目与进度。':'请先登录与电脑相同的 YOIN 账号。'}</p>
+    ${live?'<small>Last sync　'+synced(state.synced)+'</small>':''}
+    ${phone?.ui(button)||''}`;
+  }else settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?state.enabled?'Connected':'Paused':'Not connected'}</small></header>
    <p>${provider?.personal?'<p>本机预览 · 主档案仅可下载，网页修改仅在当前标签页有效。阅读进度保存在本机。</p>':''}
    ${live?'仅同步阅读进度与书目信息。不会同步私人笔记或发送给 DeepSeek。':provider?.personal?'仅本机保存。先登录本人账号，再连接微信读书。': '微信读书 · 尚未开放连接。现有在读书籍仍可在 Reading Room 查看。'}</p>
    <div class="wr-foot"><small>Last sync　${synced(state.synced)}</small>
     ${live?button('sync',busy?'Syncing…':'Sync now',busy||!state.enabled)+button('toggle',state.enabled?'Pause sync':'Resume sync',busy)+button('disconnect','Disconnect',busy):provider?.personal?button('connect','Connect locally',busy||!owner):button('room','Reading Room →')}</div>
-   <div role="status">${esc(message)}</div>`;
+   <div role="status">${esc(message)}</div>
+   ${provider.personal&&phone&&live?'<h4>Phone sync</h4><p>仅发布确认的书目和进度。手机只读，微信读书密钥留在电脑。</p>'+phone.ui(button):''}`;
  }
  if(room){
   const m=model();
@@ -115,6 +123,7 @@ async function run(action,args={}){
   if(token!==generation||owner!==account())return;
   if(!next||next.owner!==owner||!Array.isArray(next.books)||!Array.isArray(next.decisions))throw Error();
   state=next;
+  if(provider.personal&&state.enabled&&['load','sync','decide','cover','toggle'].includes(action))void phone?.run('auto');
   if(action==='cover'){
    const b=state.books.find(x=>x.bookId===args.bookId);
    if(!b?.cover||previous.books.find(x=>x.bookId===args.bookId)?.cover===b.cover){
@@ -144,13 +153,34 @@ async function run(action,args={}){
  scheduleArt();
  if(['load','connect'].includes(action)&&connected()&&syncDue(state,now()))void run('sync');
 }
+let lastView;
 function mount(){
  if(owner!==account()){
   failedArt.clear();checkedArt.clear();clearTimeout(artTimer);
   generation++;pendingOpen=false;owner=account();state=empty();busy=false;message='';
   if($('#modal .wr'))closeModal();
+  const id=owner;
+  let active;
+  phone=owner&&(provider?.personal||!provider)?active=mirror({
+   owner:id,desktop:!!provider,account:()=>phone===active?account():'',current:()=>state,
+   update:data=>{
+    if(owner!==id||phone!==active)return;
+    if(data!==undefined&&!provider){
+     state=data?{...data,owner:id,connected:true,enabled:false}:empty();
+     if(!data&&$('#modal .wr'))closeModal();
+     if(['books','index','issues','calendar'].includes(view)){
+      const y=scrollY;render();window.scrollTo(0,y);return;
+     }
+    }
+    paint();
+   }
+  }):null;
+  if(phone)void phone.run('init');
   if(owner&&provider)void run('load');
+ }else if(!provider&&lastView!==view&&['books','settings','calendar','issues'].includes(view)){
+  void phone?.run('auto');
  }
+ lastView=view;
  paint();
 }
 function choose(b,action){
@@ -187,21 +217,23 @@ function detailBlock(id){
  if(!b)return '';
  return `<section class="wr" data-book="${esc(b.bookId)}"><small>WeRead</small>
  ${progress(b)}${b.finish?`<p>Finished · ${b.finish}</p>`:''}${reader(b)}
- ${button('unlink','Remove link')}</section>`;
+ ${provider?button('unlink','Remove link'):''}</section>`;
 }
 document.addEventListener('click',event=>{
  const el=event.target.closest('[data-wr]');
  if(!el||el.disabled)return;
  const a=el.dataset.wr;
+ if(a.startsWith('mobile-'))return void phone?.run(a.slice(7));
  if(a==='settings'){go('settings');$('#wrSettings').scrollIntoView();return}
  if(a==='room')return go('books');
  if(a==='open')return detail(el.dataset.entry);
  if(a==='cancel')return closeModal();
+ if(!provider)return;
  if(a==='connect'&&provider?.personal&&owner&&!busy)return void run('connect');
  if(!connected()||busy)return;
  if(a==='sync')return void run('sync',{manual:true});
  if(a==='toggle')return void run('toggle',{enabled:!state.enabled});
- if(a==='disconnect'&&confirm('断开并清除微信读书缓存与关联？原有私人档案会保留。'))return void run('disconnect');
+ if(a==='disconnect'&&confirm('断开并清除微信读书缓存与关联？原有私人档案会保留。如需删除手机副本，请先取消并点击 Stop & remove。'))return void run('disconnect');
  const bookId=el.closest('[data-book]')?.dataset.book;
  const b=state.books.find(x=>x.bookId===bookId);
  if(!b)return;
@@ -210,5 +242,11 @@ document.addEventListener('click',event=>{
  if(['ignore','restore'].includes(a))void run('decide',{bookId,action:a});
 });
 window.weread={missingCover,model,mount,detailBlock};
+function resumePhone(){
+ if(!provider&&document.visibilityState==='visible')void phone?.run('auto');
+}
+document.addEventListener('visibilitychange',resumePhone);
+window.addEventListener('pageshow',resumePhone);
+window.addEventListener('focus',resumePhone);
 window.addEventListener('focus',()=>{if(owner!==account())mount();if(connected()&&syncDue(state,now()))void run('sync')});
 mount();
