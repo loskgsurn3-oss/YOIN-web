@@ -21,7 +21,7 @@ load:owner=>snapshot??={owner,connected:true,enabled:true,books:[],decisions:[]}
 save:x=>snapshot=x,
 clear:owner=>snapshot={owner,connected:false,books:[],decisions:[]},
 shelf:()=>({books:records}),
-progress:(owner,bookId)=>({bookId,book:{progress:bookId==='w1'?46:100,updateTime:1709000000,chapterUid:1,recordReadingTime:5270,finishTime:1709200000}}),
+progress:(owner,bookId)=>({bookId,book:{progress:bookId==='w1'?46:bookId==='w5'?0:100,updateTime:1709000000,chapterUid:1,recordReadingTime:bookId==='w5'?0:5270,finishTime:1709200000}}),
 info:(owner,bookId)=>({bookId,cover:'http://wfqqreader-1252317822.image.myqcloud.com/cover'}),
 
 chapters:(owner,bookId)=>({bookId,chapters:[{chapterUid:1,title:'第一章'}]})
@@ -40,8 +40,15 @@ for w in ([320,390] if wk else [375,430,1280]):
  def openlist():
   if t.locator('[data-wr=expand][aria-expanded=false]').count():click('[data-wr=expand]')
  assert t.locator('.wr-tile').count()==4
+ if w<700:
+  assert ev("()=>{const a=document.querySelector('.wr-grid');const n=a.lastElementChild.getBoundingClientRect();return n.left<a.getBoundingClientRect().right&&n.right>a.getBoundingClientRect().right}")
+ t.fill('#wrSearch','pending 6')
+ assert t.locator('.wr-tile').count()==1 and '待同步' in t.inner_text('.wr-grid')
+ t.fill('#wrSearch','')
+ click('[data-wr=expand]')
  click('[data-value=reading]');assert t.locator('.wr-tile').count()==1
- click('[data-value=done]');assert t.locator('.wr-tile').count()==4
+ click('[data-value=done]');assert t.locator('.wr-tile').count()==3
+ click('[data-value=unread]');assert '0%' in t.inner_text('.wr-grid') and '待同步' not in t.inner_text('.wr-grid')
  click('[data-value=all]');t.select_option('#wrSort','progress')
  assert '100%' in t.locator('.wr-tile').first.inner_text()
  def act(book,action):
