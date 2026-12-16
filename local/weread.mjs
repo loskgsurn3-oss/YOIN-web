@@ -87,14 +87,36 @@ export async function service({owner,key,dir,request=fetch,delay=2000}){
   }catch{res.writeHead(403);res.end()}
  });
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{
-  const skill=await readFile(join(homedir(),'.agents','skills','weread-skills','SKILL.md'),'utf8');
-  if(!/^version:\s*1\.0\.6\s*$/m.test(skill))fail();
+export async function launch(args){
+ const desktop=args[0]==='--desktop';
+ const {desktopLogin,openRoom}=await import('./desktop.mjs');
+ if(args[0]==='--forget'){desktopLogin(true);return}
+ const skill=await readFile(join(homedir(),'.agents','skills','weread-skills','SKILL.md'),'utf8');
+ if(!/^version:\s*1\.0\.6\s*$/m.test(skill))throw Error('skill');
+ let pair;
+ if(desktop){
+  pair=desktopLogin();
+  if(!pair)return;
+ }else{
   let input='';
   for await(const part of process.stdin)input+=part;
-  const server=await service({owner:process.argv[2],key:input.trim(),dir:join(homedir(),'.yoin-weread')});
-  server.on('error',()=>console.error('Local port unavailable.'));
-  server.listen(18736,'127.0.0.1',()=>console.log('Open http://'+host+'/  |  Ctrl+C to stop'));
- }catch{console.error('Check Node 24+, official skill version 1.0.6, owner UUID and key format.')}
+  pair={owner:args[0],key:input.trim()};
+ }
+ const server=await service({...pair,dir:join(homedir(),'.yoin-weread')});
+ server.on('error',()=>{
+  console.error('Local port unavailable. Stop the previous YOIN window with Ctrl+C and try again.');
+  process.exitCode=1;
+ });
+ server.listen(18736,'127.0.0.1',()=>{
+  const url='http://'+host+'/#archive/books';
+  console.log('Open '+url+'  |  Keep this window open. Ctrl+C to stop.');
+  if(desktop)openRoom(url);
+ });
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{await launch(process.argv.slice(2))}
+ catch{
+  console.error('Check Node 24+, official skill 1.0.6 and your credentials. To reset saved credentials use Forget YOIN Key.cmd.');
+  process.exitCode=1;
+ }
 }
