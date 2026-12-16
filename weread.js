@@ -1,3 +1,4 @@
+import {mirror} from './weread-mobile.js';
 import provider from './weread-provider.js';
 import {candidates,dayCN,duration,project,syncDue} from './weread-core.js';
 
@@ -5,7 +6,8 @@ const empty=()=>({books:[],decisions:[],enabled:false});
 const account=()=>cloudSession?.user?.id||'';
 const now=()=>Math.floor(Date.now()/1000);
 let owner='',state=empty(),busy=false,message='',generation=0,pendingOpen=false;
-const connected=()=>!!(provider&&owner&&owner===account()&&state.connected);
+let phone=null;
+const connected=()=>!!(owner&&owner===account()&&state.connected);
 function model(){
  const {books,decisions}=connected()?state:empty();
  return project(db.entries,books,decisions);
@@ -15,6 +17,7 @@ const stamp=s=>s?dayCN(s):'—';
 const synced=s=>s?stamp(s)+' '+new Date((s+28800)*1000).toISOString().slice(11,16):'—';
 const reader=b=>b.reader||b.deep?`<a rel="noreferrer noopener" target="_blank" href="${esc(b.reader||b.deep)}">${b.reader?'打开阅读':'查看详情'} ↗</a>`:'';
 function progress(b){
+ if(b.progress===null)return '<p>阅读进度待同步，可先添加或关联书籍。</p>';
  return `<div class="wr-progress"><em>${b.progress}<span>%</span></em>
  <progress max="100" value="${b.progress}" aria-label="阅读进度"></progress>
  <div>${esc(b.chapter)||'章节未提供'} · ${duration(b.duration)}</div>
@@ -23,7 +26,7 @@ function progress(b){
 function current(entries,m){
  const active=entries.filter(e=>{
   const b=m.linked.get(e.id);
-  return b?b.progress>0&&b.progress<100:e.cat==='books'&&e.status==='进行中';
+  return b?.progress!=null?b.progress>0&&b.progress<100:e.cat==='books'&&e.status==='进行中';
  }).sort((a,b)=>(m.linked.get(b.id)?.last||0)-(m.linked.get(a.id)?.last||0)||b.date.localeCompare(a.date));
  const result=active.map(e=>{
   const b=m.linked.get(e.id);
@@ -39,16 +42,19 @@ function current(entries,m){
  ${result?`<div class="wr-works">${result}</div>`:`<p class="wr-empty">将书籍标为「进行中」，就会出现在这里。</p>`}
  ${!connected()?`<div class="wr-foot">${button('settings','WeRead · Integrations →')}</div>`:''}`;
 }
+function thumb(b){
+ return b.cover?`<img class="wr-thumb" src="${esc(b.cover)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="window.weread.missingCover(this.closest('[data-book]').dataset.book,true);this.remove()">`:'';
+}
 function pending(m){
  const books=m.pending;
- if(!connected())return '';
+ if(!provider||!connected())return '';
  return `<details class="wr-pending"><summary>From WeRead · Pending imports (${books.length})</summary>
  ${books.map(b=>{
   const matches=candidates(b,db.entries);
-  return `<article data-book="${esc(b.bookId)}"><div><b>${esc(b.title)}</b>　${esc(b.creator)}
+  return `<article data-book="${esc(b.bookId)}"><div>${thumb(b)}<b>${esc(b.title)}</b>　${esc(b.creator)}
   <div>${esc([b.publisher,b.translator,b.isbn].filter(Boolean).join(' · '))}</div>
-  <small>${b.progress===null?'等待下一批进度':b.progress+'%'} · ${matches.length?'有 '+matches.length+' 条可能匹配的档案':'待确认'}</small></div>
-  <div>${button('add','Add to Archive',busy||b.progress===null)} ${button('link','Link existing',busy||b.progress===null)} ${button('ignore','Ignore',busy)}</div></article>`;
+  <small>${b.progress===null?'进度待同步，可先添加':b.progress+'%'} · ${matches.length?'有 '+matches.length+' 条可能匹配的档案':'待确认'}</small></div>
+  <div>${button('add','Add to Archive',busy)} ${button('link','Link existing',busy)} ${button('ignore','Ignore',busy)}</div></article>`;
  }).join('')||'<p>暂无待导入书籍。</p>'}
  ${m.ignored.map(b=>`<article data-book="${esc(b.bookId)}">${esc(b.title)} ${button('restore','Restore',busy)}</article>`).join('')}
  </details>`;
@@ -57,18 +63,52 @@ function paint(){
  const settings=$('#wrSettings'),room=$('#wrRoom');
  if(settings){
   const live=connected();
-  settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?state.enabled?'Connected':'Paused':'Not connected'}</small></header>
-   <p>${live?'仅同步阅读进度与书目信息。不会同步私人笔记或发送给 DeepSeek。':'微信读书 · 尚未开放连接。现有在读书籍仍可在 Reading Room 查看。'}</p>
+  if(!provider){
+   settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?'Paired · Read only':'Phone sync'}</small></header>
+    <p>${owner?'在电脑本机版启用手机同步，然后输入配对码。仅显示已确认的书目与进度。':'请先登录与电脑相同的 YOIN 账号。'}</p>
+    ${live?'<small>Last sync　'+synced(state.synced)+'</small>':''}
+    ${phone?.ui(button)||''}`;
+  }else settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?state.enabled?'Connected':'Paused':'Not connected'}</small></header>
+   <p>${provider?.personal?'<p>本机预览 · 主档案仅可下载，网页修改仅在当前标签页有效。阅读进度保存在本机。</p>':''}
+   ${live?'仅同步阅读进度与书目信息。不会同步私人笔记或发送给 DeepSeek。':provider?.personal?'仅本机保存。先登录本人账号，再连接微信读书。': '微信读书 · 尚未开放连接。现有在读书籍仍可在 Reading Room 查看。'}</p>
    <div class="wr-foot"><small>Last sync　${synced(state.synced)}</small>
-    ${live?button('sync',busy?'Syncing…':'Sync now',busy||!state.enabled)+button('toggle',state.enabled?'Pause sync':'Resume sync',busy)+button('disconnect','Disconnect',busy):button('room','Reading Room →')}</div>
-   <div role="status">${esc(message)}</div>`;
+    ${live?button('sync',busy?'Syncing…':'Sync now',busy||!state.enabled)+button('toggle',state.enabled?'Pause sync':'Resume sync',busy)+button('disconnect','Disconnect',busy):provider?.personal?button('connect','Connect locally',busy||!owner):button('room','Reading Room →')}</div>
+   <div role="status">${esc(message)}</div>
+   ${provider.personal&&phone&&live?'<h4>Phone sync</h4><p>仅发布确认的书目和进度。手机只读，微信读书密钥留在电脑。</p>'+phone.ui(button):''}`;
  }
  if(room){
   const m=model();
   pendingOpen=room.querySelector('details')?.open??pendingOpen;
   room.innerHTML=current(m.archive,m)+pending(m)+'<div role="status">'+esc(message)+'</div><header><h3>The Collection</h3><small>02 / Books</small></header>';
-  if(pendingOpen&&room.querySelector('details'))room.querySelector('details').open=true;
+  const list=room.querySelector('details');
+  if(list){
+   list.ontoggle=()=>{if(list.open&&list.isConnected)scheduleArt()};
+   list.open=pendingOpen;
+  }
  }
+}
+const failedArt=new Set(),checkedArt=new Set();
+let artTimer;
+function missingCover(id,thumbnail=false){
+ const bookId=thumbnail?id:state.decisions?.find(d=>d.entryId===id)?.bookId;
+ if(!bookId||failedArt.has(bookId))return;
+ failedArt.add(bookId);
+ scheduleArt();
+}
+function scheduleArt(){
+ if(!provider?.personal||!connected()||!state.enabled)return;
+ clearTimeout(artTimer);
+ artTimer=setTimeout(()=>{
+  if(busy||!connected()||!state.enabled)return;
+  if((state.coverAttempts||[]).filter(t=>t>now()-900).length>=5)return;
+  const needs=b=>!checkedArt.has(b.bookId)&&!(b.coverAttempt>now()-900)&&(!b.cover||failedArt.has(b.bookId));
+  const added=new Set(state.decisions.filter(d=>d.action==='add').map(d=>d.bookId));
+  const book=state.books.find(b=>added.has(b.bookId)&&needs(b))||
+   ($('#wrRoom .wr-pending')?.open&&model().pending.find(needs));
+  if(!book)return;
+  checkedArt.add(book.bookId);
+  void run('cover',{bookId:book.bookId});
+ },350);
 }
 async function run(action,args={}){
  if(!provider||busy||!owner||owner!==account())return;
@@ -78,29 +118,69 @@ async function run(action,args={}){
  const token=++generation;
  busy=true;message='';paint();
  try{
+  const previous=state;
   const next=await provider(action,args,owner);
   if(token!==generation||owner!==account())return;
   if(!next||next.owner!==owner||!Array.isArray(next.books)||!Array.isArray(next.decisions))throw Error();
   state=next;
+  if(provider.personal&&state.enabled&&['load','sync','decide','cover','toggle'].includes(action))void phone?.run('auto');
+  if(action==='cover'){
+   const b=state.books.find(x=>x.bookId===args.bookId);
+   if(!b?.cover||previous.books.find(x=>x.bookId===args.bookId)?.cover===b.cover){
+    scheduleArt();return;
+   }
+   failedArt.delete(b.bookId);
+   const section=$('#modal .wr[data-book]');
+   if(b?.cover&&section?.dataset.book===b.bookId){
+    const box=$('#modal .detail-spread .cover');
+    if(box)box.innerHTML=bookImage({...b,wrLocal:true,manual:true});
+   }
+  }
  }catch{
   if(token!==generation)return;
   if(action==='sync')state={...state,attempt:now()};
-  message='操作未完成，已保留上次成功的数据。';
+  if(action!=='cover')message='操作未完成，已保留上次成功的数据。';
  }finally{
   if(token===generation){busy=false;paint()}
  }
  if(token!==generation||owner!==account())return;
+ if(action==='cover'&&$('#modal').open)$('#modal').addEventListener('close',()=>{
+  if(owner===account()&&['books','index','issues','calendar'].includes(view))render();
+ },{once:true});
  if(!message&&['books','index','issues','calendar'].includes(view)&&!$('#modal').open){
   const y=scrollY;render();window.scrollTo(0,y);
  }
- if(action==='load'&&connected()&&syncDue(state,now()))void run('sync');
+ scheduleArt();
+ if(['load','connect'].includes(action)&&connected()&&syncDue(state,now()))void run('sync');
 }
+let lastView;
 function mount(){
  if(owner!==account()){
+  failedArt.clear();checkedArt.clear();clearTimeout(artTimer);
   generation++;pendingOpen=false;owner=account();state=empty();busy=false;message='';
   if($('#modal .wr'))closeModal();
+  const id=owner;
+  let active;
+  phone=owner&&(provider?.personal||!provider)?active=mirror({
+   owner:id,desktop:!!provider,account:()=>phone===active?account():'',current:()=>state,
+   update:data=>{
+    if(owner!==id||phone!==active)return;
+    if(data!==undefined&&!provider){
+     state=data?{...data,owner:id,connected:true,enabled:false}:empty();
+     if(!data&&$('#modal .wr'))closeModal();
+     if(['books','index','issues','calendar'].includes(view)){
+      const y=scrollY;render();window.scrollTo(0,y);return;
+     }
+    }
+    paint();
+   }
+  }):null;
+  if(phone)void phone.run('init');
   if(owner&&provider)void run('load');
+ }else if(!provider&&lastView!==view&&['books','settings','calendar','issues'].includes(view)){
+  void phone?.run('auto');
  }
+ lastView=view;
  paint();
 }
 function choose(b,action){
@@ -109,7 +189,7 @@ function choose(b,action){
  const matches=candidates(b,existing);
  const list=[...matches,...existing.filter(e=>!matches.includes(e))];
  const options=list.map((e,i)=>`<option value="${i}">${matches.includes(e)?'★ ':''}${esc([e.title,e.creator,e.publisher,e.year,e.isbn,e.date].filter(Boolean).join(' / '))}</option>`).join('');
- show(`<section class="wr" data-book="${esc(b.bookId)}"><small>From WeRead</small><h2>${esc(b.title)}</h2>
+ show(`<section class="wr" data-book="${esc(b.bookId)}">${thumb(b)}<small>From WeRead</small><h2>${esc(b.title)}</h2>
   <p>${esc([b.creator,b.publisher,b.translator,b.isbn].filter(Boolean).join(' / '))}</p>
   ${progress(b)}
   ${action==='link'?`<label>选择已有档案<select id="wrExisting"><option value="">请选择书籍</option>${options}</select></label><p>只关联进度，保留原有日期、评分、笔记与封面。</p>`:
@@ -137,20 +217,23 @@ function detailBlock(id){
  if(!b)return '';
  return `<section class="wr" data-book="${esc(b.bookId)}"><small>WeRead</small>
  ${progress(b)}${b.finish?`<p>Finished · ${b.finish}</p>`:''}${reader(b)}
- ${button('unlink','Remove link')}</section>`;
+ ${provider?button('unlink','Remove link'):''}</section>`;
 }
 document.addEventListener('click',event=>{
  const el=event.target.closest('[data-wr]');
  if(!el||el.disabled)return;
  const a=el.dataset.wr;
+ if(a.startsWith('mobile-'))return void phone?.run(a.slice(7));
  if(a==='settings'){go('settings');$('#wrSettings').scrollIntoView();return}
  if(a==='room')return go('books');
  if(a==='open')return detail(el.dataset.entry);
  if(a==='cancel')return closeModal();
+ if(!provider)return;
+ if(a==='connect'&&provider?.personal&&owner&&!busy)return void run('connect');
  if(!connected()||busy)return;
  if(a==='sync')return void run('sync',{manual:true});
  if(a==='toggle')return void run('toggle',{enabled:!state.enabled});
- if(a==='disconnect'&&confirm('断开并清除微信读书缓存与关联？原有私人档案会保留。'))return void run('disconnect');
+ if(a==='disconnect'&&confirm('断开并清除微信读书缓存与关联？原有私人档案会保留。如需删除手机副本，请先取消并点击 Stop & remove。'))return void run('disconnect');
  const bookId=el.closest('[data-book]')?.dataset.book;
  const b=state.books.find(x=>x.bookId===bookId);
  if(!b)return;
@@ -158,6 +241,12 @@ document.addEventListener('click',event=>{
  if(a==='unlink'&&confirm('移除关联并返回待导入列表？原有档案不变。')){closeModal();void run('decide',{bookId,action:'restore'})}
  if(['ignore','restore'].includes(a))void run('decide',{bookId,action:a});
 });
-window.weread={model,mount,detailBlock};
+window.weread={missingCover,model,mount,detailBlock};
+function resumePhone(){
+ if(!provider&&document.visibilityState==='visible')void phone?.run('auto');
+}
+document.addEventListener('visibilitychange',resumePhone);
+window.addEventListener('pageshow',resumePhone);
+window.addEventListener('focus',resumePhone);
 window.addEventListener('focus',()=>{if(owner!==account())mount();if(connected()&&syncDue(state,now()))void run('sync')});
 mount();

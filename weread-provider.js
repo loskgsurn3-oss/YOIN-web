@@ -1,4 +1,4 @@
-import {brief,shelfRows,changes,normalize,syncDue} from './weread-core.js';
+import {infoCover,brief,shelfRows,changes,normalize,syncDue} from './weread-core.js';
 
 // Deliberately disconnected. Tests inject isolated storage and directory adapters.
 // A production adapter must bind the owner to verified auth and lock writes server-side.
@@ -20,7 +20,7 @@ export function createProvider(adapter,clock=()=>Math.floor(Date.now()/1000)){
     if(!state.books.some(b=>b.bookId===bookId)||!['add','link','ignore','restore'].includes(choice))throw Error('choice');
     const decisions=state.decisions.filter(d=>d.bookId!==bookId);
     if(choice==='link'||choice==='add'){
-     if(state.books.find(b=>b.bookId===bookId)?.progress===null||state.decisions.some(d=>d.bookId===bookId&&d.entryId))throw Error('unavailable');
+     if(state.decisions.some(d=>d.bookId===bookId&&d.entryId))throw Error('unavailable');
      if(!entryId||decisions.some(d=>d.entryId===entryId))throw Error('duplicate');
      if(choice==='add'&&(!/^wr-[a-f0-9-]+$/.test(entryId)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||
         new Date(date+'T00:00Z').toISOString().slice(0,10)!==date))throw Error('date');
@@ -29,6 +29,20 @@ export function createProvider(adapter,clock=()=>Math.floor(Date.now()/1000)){
     return await adapter.save({...state,decisions});
    }
    const time=clock();
+   // Independent, bounded metadata lookup for non-ignored shelf items only.
+   if(action==='cover'){
+    const id=args.bookId;
+    const book=state.books.find(b=>b.bookId===id);
+    if(!state.enabled||!book||state.decisions.some(d=>d.bookId===id&&d.action!=='add'))throw Error('unavailable');
+    if(book.coverAttempt>time-900)return state;
+    const attempts=(state.coverAttempts||[]).filter(t=>t>time-900);
+    if(attempts.length>=5)return state;
+    const next=await adapter.save({...state,coverAttempts:[...attempts,time],
+     books:state.books.map(b=>b===book?{...b,coverAttempt:time}:b)});
+    const art=infoCover(id,await adapter.info(owner,id));
+    if(!art||art===book.cover)return next;
+    return await adapter.save({...next,books:next.books.map(b=>b.bookId===id?{...b,cover:art}:b)});
+   }
    if(action!=='sync'||!syncDue(state,time,args.manual))throw Error('cooldown');
    const start=await adapter.save({...state,attempt:time});
    const shelf=await adapter.shelf(owner);
@@ -36,14 +50,24 @@ export function createProvider(adapter,clock=()=>Math.floor(Date.now()/1000)){
    const visible=new Set(rows.map(r=>r.bookId));
    const ignored=new Set(start.decisions.filter(d=>d.action==='ignore').map(d=>d.bookId));
    const books=new Map(start.books.filter(b=>visible.has(b.bookId)).map(b=>[b.bookId,b]));
-   for(const row of rows)if(!books.has(row.bookId))books.set(row.bookId,brief(row));
-   const changed=changes({books:rows.filter(x=>!ignored.has(x.bookId))},start.books);
+   for(const row of rows){
+    const old=books.get(row.bookId),fresh=brief(row);
+    if(!old)books.set(row.bookId,fresh);
+    else if(!old.cover&&fresh.cover)books.set(row.bookId,{...old,cover:fresh.cover});
+   }
+   const chosen=new Set(start.decisions.filter(d=>d.entryId).map(d=>d.bookId));
+   const changed=changes({books:rows.filter(x=>!ignored.has(x.bookId))},start.books,rows.length)
+    .sort((a,b)=>Number(chosen.has(b.bookId))-Number(chosen.has(a.bookId))).slice(0,5);
    for(const row of changed){
     const id=row.bookId;
     const progress=await adapter.progress(owner,id);
     const info=await adapter.info(owner,id);
     const directory=progress?.book?.chapterUid!=null?await adapter.chapters(owner,id):{};
-    books.set(id,normalize(row,progress,info,directory,time));
+    const updated=normalize(row,progress,info,directory,time);
+    const old=books.get(id);
+    updated.cover=infoCover(id,info)||old.cover||updated.cover;
+    if(old.coverAttempt)updated.coverAttempt=old.coverAttempt;
+    books.set(id,updated);
    }
    // Publish only a complete batch. An interrupted run leaves the prior snapshot intact.
    return await adapter.save({...start,books:[...books.values()],synced:time});

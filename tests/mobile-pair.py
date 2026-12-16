@@ -1,0 +1,69 @@
+"""Localhost 8267. Simulate two browser profiles and scope every network request."""
+from playwright.sync_api import sync_playwright
+import os
+with sync_playwright() as p:
+ desktop=p.chromium.launch(executable_path=os.getenv('YOIN_CHROMIUM'))
+ phone=p.webkit.launch(executable_path=p.webkit.executable_path)
+ store=[]
+ offline=False
+ def remote(route):
+  req=route.request
+  if offline:route.abort();return
+  if 'yoin_entries' not in req.url or 'archive-v1' in req.url:
+   route.abort();return
+  if req.method in ('PATCH','POST'):store[:]=[req.post_data_json]
+  result=store.copy()
+  if req.method=="DELETE":store.clear()
+  route.fulfill(json=result,headers={'Access-Control-Allow-Origin':'*'})
+ def visit(browser,width,pc=False):
+  t=browser.new_page(viewport={'width':width,'height':820},is_mobile=not pc)
+  t.set_default_timeout(5000)
+  t.route('https://**/*',remote)
+  if pc:t.route('**/weread-provider.js',lambda r:r.fulfill(content_type='text/javascript',body="""
+   async function provider(action,args,owner){
+    return {owner,connected:true,enabled:true,attempt:Math.floor(Date.now()/1000),synced:123456,
+     books:[{bookId:'a',title:'测试样书',progress:30,creator:'Author',duration:11707,chapter:'第一章',notes:'SECRET',cover:'https://cdn.weread.qq.com/a'}],
+     decisions:[{action:'add',entryId:'wr-1',bookId:'a',date:'2026-12-01'}]};
+   }provider.personal=true;export default provider;"""))
+  t.goto('http://127.0.0.1:8267/')
+  t.wait_for_function('!!window.weread')
+  t.evaluate("""()=>{cloudSession={user:{id:'abc'},access_token:'mock',expires_at:9999999999};go('settings')}""")
+  return t
+ a=visit(desktop,1280,True)
+ key=[]
+ def dialog(d):
+  if d.type=='prompt':key.append(d.default_value)
+  d.accept()
+ a.on('dialog',dialog)
+ a.click('[data-wr=mobile-create]')
+ a.wait_for_selector('[data-wr=mobile-show]:enabled')
+ assert key and 'SECRET' not in str(store) and '测试样书' not in str(store)
+ b=visit(phone,320)
+ b.once('dialog',lambda d:d.accept('0'*32))
+ b.click('[data-wr=mobile-pair]')
+ b.wait_for_selector('#wrSettings :text("同步未完成")')
+ assert b.evaluate('weread.model().archive.length===0')
+ b.on('dialog',lambda d:d.accept(key[0]))
+ b.click('[data-wr=mobile-pair]')
+ b.wait_for_selector('[data-wr=mobile-read]')
+ b.evaluate("go('books')")
+ b.wait_for_selector('.wr-progress')
+ assert '30%' in b.inner_text('#wrRoom')
+ assert b.evaluate('db.entries.length===0&&document.documentElement.scrollWidth<=innerWidth')
+ b.evaluate('cloudLogout()')
+ assert b.evaluate('weread.model().archive.length===0')
+ b.evaluate("()=>{cloudSession={user:{id:'abc'},access_token:'mock',expires_at:9999999999};go('books')}")
+ b.wait_for_selector('.wr-progress')
+ b.evaluate("go('settings')")
+ offline=True
+ b.click('[data-wr=mobile-read]')
+ b.wait_for_selector('#wrSettings :text("同步未完成")')
+ assert b.evaluate('weread.model().archive.length===1')
+ offline=False
+ a.click('[data-wr=mobile-remove]')
+ a.wait_for_selector('[data-wr=mobile-create]')
+ b.click('[data-wr=mobile-read]')
+ b.wait_for_function('weread.model().archive.length===0')
+ assert not store
+ print('Chromium to WebKit encrypted pairing, restore and logout OK')
+ desktop.close();phone.close()

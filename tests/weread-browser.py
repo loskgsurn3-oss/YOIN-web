@@ -15,18 +15,21 @@ b=browser(wk)
 src=open('weread-provider.js').read()
 mock=src.replace('export default null;',"""let snapshot;
 const records=[{bookId:'w1',title:'A Long Journey',author:'A Writer',secret:0,readUpdateTime:17},{bookId:'w2',title:'测试作品二',author:'作家',secret:0,readUpdateTime:30}];
-export default createProvider({
+records.push(...[3,4,5,6].map(i=>({bookId:"w"+i,title:"Pending "+i,secret:0,readUpdateTime:10-i})));
+const localTest=createProvider({
 load:owner=>snapshot??={owner,connected:true,enabled:true,books:[],decisions:[]},
 save:x=>snapshot=x,
 clear:owner=>snapshot={owner,connected:false,books:[],decisions:[]},
 shelf:()=>({books:records}),
 progress:(owner,bookId)=>({bookId,book:{progress:bookId==='w1'?46:100,updateTime:1709000000,chapterUid:1,recordReadingTime:5270,finishTime:1709200000}}),
-info:(owner,bookId)=>({bookId}),
+info:(owner,bookId)=>({bookId,cover:'http://wfqqreader-1252317822.image.myqcloud.com/cover'}),
+
 chapters:(owner,bookId)=>({bookId,chapters:[{chapterUid:1,title:'第一章'}]})
-});""")
+});localTest.personal=true;export default localTest;""")
 for w in ([320,390] if wk else [375,430,1280]):
  t=page(b,w)
  t.route('**/weread-provider.js',lambda r:r.fulfill(body=mock,content_type='text/javascript'))
+ t.route('https://wfqqreader-1252317822.image.myqcloud.com/cover',lambda r:r.fulfill(path='icon-192.png',content_type='image/png'))
  t.reload()
  t.wait_for_function('!!window.weread')
  ev=t.evaluate
@@ -36,7 +39,10 @@ for w in ([320,390] if wk else [375,430,1280]):
  def click(s):t.locator(s).first.click()
  def openlist():
   if not ev("$('.wr-pending').open"):click('.wr-pending summary')
- openlist();click('[data-book=w1] [data-wr=link]')
+ openlist()
+ t.wait_for_function("document.querySelector('[data-book=w6] img')?.naturalWidth>0",timeout=5000)
+ assert ev("weread.model().pending.find(x=>x.bookId==='w6').progress===null")
+ click('[data-book=w1] [data-wr=link]')
  t.select_option('#wrExisting','0');click('[data-wr=confirm]')
  t.wait_for_selector('.wr-progress')
  assert ev("$('.wr-progress em').textContent==='46%'")
@@ -48,6 +54,14 @@ for w in ([320,390] if wk else [375,430,1280]):
  assert t.input_value('#wrDate')=='2024-02-29'
  click('[data-wr=confirm]');t.wait_for_function('weread.model().archive.length===2')
  assert ev("db.entries.length===1&&db.entries[0].notes==='save me'&&db.entries[0].rating===5")
+ openlist();click('[data-book=w6] [data-wr=add]')
+ assert '进度待同步' in t.inner_text('#modal') and 'null%' not in t.inner_text('#modal')
+ t.fill('#wrDate','2023-01-01');click('[data-wr=confirm]')
+ t.wait_for_function('weread.model().archive.length===3')
+ t.wait_for_function("weread.model().added.some(x=>x.title==='Pending 6'&&x.cover==='https://wfqqreader-1252317822.image.myqcloud.com/cover')",timeout=5000)
+ ev("detail(weread.model().added.find(x=>x.title==='Pending 6').id)")
+ t.wait_for_function("document.querySelector('#modal .cover img')?.naturalWidth>0",timeout=5000)
+ click('[aria-label=关闭]')
  ev("()=>{setPeriod(2024,2,29);go('calendar')}")
  assert '测试作品二' in t.inner_text('#daily')
  click('.daily-item');t.wait_for_selector('#modal .wr');click('[aria-label=关闭]')

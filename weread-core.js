@@ -27,13 +27,20 @@ export function candidates(book,entries){
  if(exact.length)return exact;
  return books.filter(e=>norm(book.creator)&&norm(book.creator)===norm(e.creator)&&norm(book.title)===norm(e.title));
 }
-function official(v,image=false){
+export function official(v,image=false){
  try{
-  const u=new URL(v);
+  const u=new URL(image&&typeof v==='string'&&v.startsWith('//')?'https:'+v:v);
+  if(image&&u.protocol==='http:'&&!u.port)u.protocol='https:';
   const domains=image?/^(?:[\w-]+\.)*(?:qpic\.cn|weread\.qq\.com|qlogo\.cn)$/:/^(?:[\w-]+\.)*weread\.qq\.com$/;
-  if(u.protocol==='https:'&&domains.test(u.hostname)&&!u.username&&!u.password&&!u.port)return u.href;
+  const allowed=domains.test(u.hostname)||
+   (image&&u.hostname==='wfqqreader-1252317822.image.myqcloud.com')||
+   (image&&u.hostname==='wfqqreader-1252317822.picgz.myqcloud.com'&&u.pathname.startsWith('/cover/'));
+  if(u.protocol==='https:'&&allowed&&!u.username&&!u.password&&!u.port)return u.href;
  }catch{}
  return '';
+}
+export function infoCover(id,info){
+ return info?.bookId===id&&!info.errcode?official(info.cover,true):'';
 }
 export function shelfRows(shelf){
  if(!Array.isArray(shelf?.books)||shelf.errcode)throw Error('shelf');
@@ -63,12 +70,15 @@ export function normalize(row,progress,info={},directory={},now=Math.floor(Date.
  if(info.bookId!==id||info.errcode)info={};
  const chapter=directory.bookId===id&&!directory.errcode&&p.chapterUid!=null?
   directory.chapters?.find(x=>String(x.chapterUid)===String(p.chapterUid)):null;
+ const reading=seconds(p.readingTime),recorded=seconds(p.recordReadingTime);
  const finish=p.progress===100?timestamp(p.finishTime,now):null;
  return {bookId:id,title:text(row.title),creator:text(row.author)||text(info.author),
   isbn:isbn(info.isbn),publisher:text(info.publisher),translator:text(info.translator),
-  cover:official(row.cover,true)||official(info.cover,true),
+  cover:infoCover(id,info)||official(row.cover,true),
   reader:official(row.readerLink)||official(info.readerLink),deep:official(row.deepLink)||official(info.deepLink),
-  progress:p.progress,chapter:text(chapter?.title),duration:seconds(p.recordReadingTime),
+  progress:p.progress,chapter:text(chapter?.title),
+  // Some gateway responses report zero recorded seconds even for active readers.
+  duration:reading>0?reading:(recorded??reading),
   last:timestamp(p.updateTime,now)||timestamp(row.readUpdateTime,now),finish:finish?dayCN(finish):'',
   readStamp:row.readUpdateTime,bookStamp:row.updateTime,flag:row.finishReading,synced:now};
 }
@@ -83,7 +93,7 @@ export function project(entries,books,decisions){
   if(d?.action==='link')entry=originals.get(d.entryId);
   if(d?.action==='add'&&/^wr-[a-f0-9-]+$/.test(d.entryId)&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)){
    entry={cat:'books',id:d.entryId,title:book.title,creator:book.creator,cover:book.cover,
-    date:d.date,status:book.finish?'已完成':book.progress?'进行中':'想体验',rating:0,
+    date:d.date,status:book.finish?'已完成':book.progress===null?'进度待同步':book.progress?'进行中':'想体验',rating:0,
     isbn:book.isbn,manual:true,wrLocal:true};
   }
   if(!entry||used.has(entry.id)){pending.push(book);continue}
