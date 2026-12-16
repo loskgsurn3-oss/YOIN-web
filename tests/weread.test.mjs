@@ -123,3 +123,18 @@ test('pending cover lookup excludes ignored and unknown IDs without touching pro
  assert.equal(state.books[0].summary,undefined);
  assert.equal(state.decisions.length,1);
 });
+test('official WeRead image host repairs old shelf rows outside the progress batch',async()=>{
+ const host='wfqqreader-1252317822.image.myqcloud.com';
+ const cover='https://'+host+'/cover/test?size=large';
+ const books=Array.from({length:7},(_,i)=>({...row,bookId:'b'+i,cover,readUpdateTime:100-i}));
+ let state={owner:'a',connected:true,enabled:true,decisions:[],books:books.map(b=>({bookId:b.bookId,progress:null,cover:''}))};
+ const call=createProvider({load:()=>state,save:x=>state=x,shelf:()=>({books}),
+  progress:(_,bookId)=>({bookId,book:{progress:16}}),info:(_,bookId)=>({bookId})});
+ await call('sync',{},'a');
+ assert.equal(state.books[6].progress,null);
+ assert.ok(state.books.every(b=>b.cover===cover));
+ assert.equal(normalize(row,progress,{...info,cover}).cover,cover);
+ assert.equal(normalize({...row,readerLink:cover},progress).reader,'');
+ for(const bad of [host+'.evil.org','another.image.myqcloud.com',host+':8888','abc@'+host])
+  assert.equal(normalize({...row,cover:'https://'+bad+'/cover/test'},progress).cover,'');
+});

@@ -32,7 +32,9 @@ function official(v,image=false){
   const u=new URL(image&&typeof v==='string'&&v.startsWith('//')?'https:'+v:v);
   if(image&&u.protocol==='http:'&&!u.port)u.protocol='https:';
   const domains=image?/^(?:[\w-]+\.)*(?:qpic\.cn|weread\.qq\.com|qlogo\.cn)$/:/^(?:[\w-]+\.)*weread\.qq\.com$/;
-  const allowed=domains.test(u.hostname)||(image&&u.hostname==='wfqqreader-1252317822.picgz.myqcloud.com'&&u.pathname.startsWith('/cover/'));
+  const allowed=domains.test(u.hostname)||
+   (image&&u.hostname==='wfqqreader-1252317822.image.myqcloud.com')||
+   (image&&u.hostname==='wfqqreader-1252317822.picgz.myqcloud.com'&&u.pathname.startsWith('/cover/'));
   if(u.protocol==='https:'&&allowed&&!u.username&&!u.password&&!u.port)return u.href;
  }catch{}
  return '';

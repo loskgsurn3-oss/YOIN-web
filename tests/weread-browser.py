@@ -22,14 +22,14 @@ save:x=>snapshot=x,
 clear:owner=>snapshot={owner,connected:false,books:[],decisions:[]},
 shelf:()=>({books:records}),
 progress:(owner,bookId)=>({bookId,book:{progress:bookId==='w1'?46:100,updateTime:1709000000,chapterUid:1,recordReadingTime:5270,finishTime:1709200000}}),
-info:(owner,bookId)=>({bookId,cover:'http://res.weread.qq.com/cover'}),
+info:(owner,bookId)=>({bookId,cover:'http://wfqqreader-1252317822.image.myqcloud.com/cover'}),
 
 chapters:(owner,bookId)=>({bookId,chapters:[{chapterUid:1,title:'第一章'}]})
 });localTest.personal=true;export default localTest;""")
 for w in ([320,390] if wk else [375,430,1280]):
  t=page(b,w)
  t.route('**/weread-provider.js',lambda r:r.fulfill(body=mock,content_type='text/javascript'))
- t.route('https://res.weread.qq.com/cover',lambda r:r.fulfill(path='icon-192.png',content_type='image/png'))
+ t.route('https://wfqqreader-1252317822.image.myqcloud.com/cover',lambda r:r.fulfill(path='icon-192.png',content_type='image/png'))
  t.reload()
  t.wait_for_function('!!window.weread')
  ev=t.evaluate
@@ -58,7 +58,7 @@ for w in ([320,390] if wk else [375,430,1280]):
  assert '进度待同步' in t.inner_text('#modal') and 'null%' not in t.inner_text('#modal')
  t.fill('#wrDate','2023-01-01');click('[data-wr=confirm]')
  t.wait_for_function('weread.model().archive.length===3')
- t.wait_for_function("weread.model().added.some(x=>x.title==='Pending 6'&&x.cover==='https://res.weread.qq.com/cover')",timeout=5000)
+ t.wait_for_function("weread.model().added.some(x=>x.title==='Pending 6'&&x.cover==='https://wfqqreader-1252317822.image.myqcloud.com/cover')",timeout=5000)
  ev("detail(weread.model().added.find(x=>x.title==='Pending 6').id)")
  t.wait_for_function("document.querySelector('#modal .cover img')?.naturalWidth>0",timeout=5000)
  click('[aria-label=关闭]')
