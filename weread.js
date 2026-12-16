@@ -58,9 +58,10 @@ function paint(){
  if(settings){
   const live=connected();
   settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?state.enabled?'Connected':'Paused':'Not connected'}</small></header>
-   <p>${live?'仅同步阅读进度与书目信息。不会同步私人笔记或发送给 DeepSeek。':'微信读书 · 尚未开放连接。现有在读书籍仍可在 Reading Room 查看。'}</p>
+   <p>${provider?.personal?'<p>本机预览 · 主档案仅可下载，网页修改仅在当前标签页有效。阅读进度保存在本机。</p>':''}
+   ${live?'仅同步阅读进度与书目信息。不会同步私人笔记或发送给 DeepSeek。':provider?.personal?'仅本机保存。先登录本人账号，再连接微信读书。': '微信读书 · 尚未开放连接。现有在读书籍仍可在 Reading Room 查看。'}</p>
    <div class="wr-foot"><small>Last sync　${synced(state.synced)}</small>
-    ${live?button('sync',busy?'Syncing…':'Sync now',busy||!state.enabled)+button('toggle',state.enabled?'Pause sync':'Resume sync',busy)+button('disconnect','Disconnect',busy):button('room','Reading Room →')}</div>
+    ${live?button('sync',busy?'Syncing…':'Sync now',busy||!state.enabled)+button('toggle',state.enabled?'Pause sync':'Resume sync',busy)+button('disconnect','Disconnect',busy):provider?.personal?button('connect','Connect locally',busy||!owner):button('room','Reading Room →')}</div>
    <div role="status">${esc(message)}</div>`;
  }
  if(room){
@@ -93,7 +94,7 @@ async function run(action,args={}){
  if(!message&&['books','index','issues','calendar'].includes(view)&&!$('#modal').open){
   const y=scrollY;render();window.scrollTo(0,y);
  }
- if(action==='load'&&connected()&&syncDue(state,now()))void run('sync');
+ if(['load','connect'].includes(action)&&connected()&&syncDue(state,now()))void run('sync');
 }
 function mount(){
  if(owner!==account()){
@@ -147,6 +148,7 @@ document.addEventListener('click',event=>{
  if(a==='room')return go('books');
  if(a==='open')return detail(el.dataset.entry);
  if(a==='cancel')return closeModal();
+ if(a==='connect'&&provider?.personal&&owner&&!busy)return void run('connect');
  if(!connected()||busy)return;
  if(a==='sync')return void run('sync',{manual:true});
  if(a==='toggle')return void run('toggle',{enabled:!state.enabled});

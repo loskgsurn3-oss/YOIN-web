@@ -1,0 +1,100 @@
+import {createServer} from 'node:http';
+import {readFile,writeFile,mkdir,rename,rm} from 'node:fs/promises';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {randomUUID} from 'node:crypto';
+import {setTimeout as wait} from 'node:timers/promises';
+import {createProvider} from '../weread-provider.js';
+
+const root=new URL('../',import.meta.url);
+const host='127.0.0.1:18736';
+const files=new Set('index.html weread.js weread-core.js weread-provider.js weread.css discovery.js book-covers.js supabase/functions/discovery/core.js manifest.webmanifest icon-192.png icon-512.png cover.webp.png yoin-touch.png yoin-logo.svg'.split(' '));
+const types={html:'text/html',js:'text/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml',webmanifest:'application/manifest+json'};
+const fail=()=>{throw Error('unavailable')};
+export async function service({owner,key,dir,request=fetch,delay=2000}){
+ if(!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(owner)||!/^wrk-\S+$/.test(key))fail();
+ const html=await readFile(new URL('index.html',root),'utf8');
+ const preview=html.replaceAll('localStorage.', 'sessionStorage.').replace('<script type="module" src="./discovery.js"></script>','')
+  .replace('async function cloudPush(manual=false){', "async function cloudPush(manual=false){return cloudStatus('本机预览仅允许下载云端档案');");
+ if(!preview.includes('本机预览仅允许下载云端档案')||preview.includes('src="./discovery.js"'))fail();
+ const apiKey=html.match(/cloudKey='(sb_publishable_[\w-]+)'/)[1];
+ const file=join(dir,owner+'.json');
+ const blank=()=>({owner,connected:false,enabled:false,books:[],decisions:[]});
+ async function load(){
+  try{return JSON.parse(await readFile(file,'utf8'))}
+  catch(e){if(e.code==='ENOENT')return blank();throw e}
+ }
+ async function save(state){
+  await mkdir(dir,{recursive:true,mode:0o700});
+  const temp=file+'.'+randomUUID();
+  try{
+   await writeFile(temp,JSON.stringify(state),{mode:0o600,flag:'wx'});
+   await rename(temp,file);
+  }finally{await rm(temp,{force:true})}
+  return state;
+ }
+ async function gateway(api_name,bookId){
+  if(bookId)await wait(delay);
+  const res=await request('https://i.weread.qq.com/api/agent/gateway',{
+   method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
+   headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+   body:JSON.stringify({api_name,bookId,skill_version:'1.0.6'})
+  });
+  if(!res.ok)fail();
+  const data=await res.json();
+  if(!data||data.errcode)fail();
+  return data;
+ }
+ const provider=createProvider({load,save,clear:async()=>save({...blank(),attempt:(await load()).attempt}),
+  shelf:()=>gateway('/shelf/sync'),progress:(_,id)=>gateway('/book/getprogress',id),
+  info:(_,id)=>gateway('/book/info',id),chapters:(_,id)=>gateway('/book/chapterinfo',id)});
+ let busy=false;
+ async function action(req){
+  if(req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json'||!/^Bearer \S+$/.test(req.headers.authorization))fail();
+  const auth=await request('https://qfdbfkrfssckzpccitlp.supabase.co/auth/v1/user',{
+   headers:{apikey:apiKey,Authorization:req.headers.authorization},redirect:'error',signal:AbortSignal.timeout(10000)});
+  if(!auth.ok||(await auth.json()).id!==owner)fail();
+  let body='';
+  req.setEncoding('utf8');
+  for await(const part of req){body+=part;if(body.length>4096)fail()}
+  const {action,args,user}=JSON.parse(body);
+  if(user!==owner||busy)fail();
+  busy=true;
+  try{
+   if(action==='connect'){
+    const state=await load();
+    if(state.owner!==owner||state.connected)fail();
+    return await save({...state,connected:true,enabled:true});
+   }
+   return await provider(action,args,owner);
+  }finally{busy=false}
+ }
+ return createServer(async(req,res)=>{
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('X-Frame-Options','DENY');
+  res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+  try{
+   if(req.headers.host!==host)fail();
+   if(req.method==='POST'&&req.url==='/weread-sync'){
+    res.setHeader('Content-Type','application/json');
+    res.end(JSON.stringify(await action(req)));return;
+   }
+   const path=req.url.split('?')[0].slice(1)||'index.html';
+   if(req.method!=='GET'||!files.has(path))fail();
+   res.setHeader('Content-Type',types[path.split('.').pop()]+'; charset=utf-8');
+   res.end(path==='index.html'?preview:await readFile(path==='weread-provider.js'?new URL('client.js',import.meta.url):new URL(path,root)));
+  }catch{res.writeHead(403);res.end()}
+ });
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{
+  const skill=await readFile(join(homedir(),'.agents','skills','weread-skills','SKILL.md'),'utf8');
+  if(!/^version:\s*1\.0\.6\s*$/m.test(skill))fail();
+  let input='';
+  for await(const part of process.stdin)input+=part;
+  const server=await service({owner:process.argv[2],key:input.trim(),dir:join(homedir(),'.yoin-weread')});
+  server.on('error',()=>console.error('Local port unavailable.'));
+  server.listen(18736,'127.0.0.1',()=>console.log('Open http://'+host+'/  |  Ctrl+C to stop'));
+ }catch{console.error('Check Node 24+, official skill version 1.0.6, owner UUID and key format.')}
+}

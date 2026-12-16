@@ -1,3 +1,5 @@
+> Windows 本机预览见 [local/README.md](local/README.md)。下文描述线上第一阶段。
+
 # WeRead Integration · 第一阶段
 
 开发分支只提供界面、只读数据转换和独立适配器测试。没有生产 API 调用、密钥、数据库迁移或假账号。未连接时，Reading Room 显示本来就标为“进行中”的书和记录日期。Settings → Integrations 显示 Not connected。不会估算百分比、时长或纸书页数。首页保持原样。

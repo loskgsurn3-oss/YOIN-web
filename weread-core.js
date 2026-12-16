@@ -63,12 +63,15 @@ export function normalize(row,progress,info={},directory={},now=Math.floor(Date.
  if(info.bookId!==id||info.errcode)info={};
  const chapter=directory.bookId===id&&!directory.errcode&&p.chapterUid!=null?
   directory.chapters?.find(x=>String(x.chapterUid)===String(p.chapterUid)):null;
+ const reading=seconds(p.readingTime),recorded=seconds(p.recordReadingTime);
  const finish=p.progress===100?timestamp(p.finishTime,now):null;
  return {bookId:id,title:text(row.title),creator:text(row.author)||text(info.author),
   isbn:isbn(info.isbn),publisher:text(info.publisher),translator:text(info.translator),
   cover:official(row.cover,true)||official(info.cover,true),
   reader:official(row.readerLink)||official(info.readerLink),deep:official(row.deepLink)||official(info.deepLink),
-  progress:p.progress,chapter:text(chapter?.title),duration:seconds(p.recordReadingTime),
+  progress:p.progress,chapter:text(chapter?.title),
+  // Some gateway responses report zero recorded seconds even for active readers.
+  duration:reading>0?reading:(recorded??reading),
   last:timestamp(p.updateTime,now)||timestamp(row.readUpdateTime,now),finish:finish?dayCN(finish):'',
   readStamp:row.readUpdateTime,bookStamp:row.updateTime,flag:row.finishReading,synced:now};
 }

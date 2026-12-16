@@ -75,3 +75,13 @@ test('six shelf items, five detail calls, manual continuation, no write to sourc
  assert.equal(model.added[0].manual,true);
  assert.equal(model.archive[0],entry);
 });
+test('gateway reading time survives zero recorded seconds without double counting',()=>{
+ const read=(readingTime,recordReadingTime,progress=16)=>normalize(row,{bookId:'id',book:{progress,readingTime,recordReadingTime}});
+ assert.equal(duration(read(5545,0).duration),'1 小时 32 分钟');
+ assert.equal(duration(read(11707,0,30).duration),'3 小时 15 分钟');
+ assert.equal(read(230,0,0).duration,230);
+ assert.equal(read(230,40).duration,230);
+ assert.equal(read(-1,40).duration,40);
+ assert.equal(read(0,0).duration,0);
+ assert.equal(read(undefined,undefined).duration,null);
+});
