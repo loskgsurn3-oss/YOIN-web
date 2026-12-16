@@ -14,6 +14,7 @@ test('loopback preview isolates the owner and retains only approved fields',asyn
   const {api_name}=JSON.parse(opts.body);
   calls.push(api_name);
   return Response.json({
+   '/store/search':{results:[{scope:17,books:[{bookInfo:{title:'Store',bookId:'not-in-shelf',notes:'PRIVATE'}}]}]},
    '/shelf/sync':{books:[{bookId:'one',secret:0,title:'Book'},{bookId:'two',secret:1,title:'Hidden'}]},
    '/book/getprogress':{bookId:'one',book:{progress:30,readingTime:11707,chapterUid:2,summary:'PRIVATE'}},
    '/book/info':{bookId:'one'},
@@ -38,6 +39,12 @@ test('loopback preview isolates the owner and retains only approved fields',asyn
  assert.equal(calls.length,4);
  assert.doesNotMatch(await readFile(join(dir,owner+'.json'),'utf8'),/PRIVATE|Hidden|wrk-test|Bearer/);
  assert.equal((await fetch(origin+'/local/start.ps1')).status,403);
+ const search=token=>fetch(origin+'/weread-search',{method:'POST',headers:{origin,authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({user:owner,args:{query:'Store'}})});
+ assert.equal((await search('other')).status,403);
+ const result=await (await search('owner')).json();
+ assert.equal(result[0].bookId,'not-in-shelf');
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE|wrk-test/);
+ assert.deepEqual(await (await send('load')).json(),state);
  assert.equal((await send('disconnect')).status,200);
  assert.deepEqual((await (await send('load')).json()).books,[]);
 });

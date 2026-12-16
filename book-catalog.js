@@ -1,0 +1,146 @@
+'use strict';
+const hostedCatalog=false;
+const localCatalog=location.origin==='http://127.0.0.1:18736';
+const catalogueEnabled=()=>!!cloudSession&&(localCatalog||hostedCatalog);
+async function weReadCatalog(args){
+ if(!catalogueEnabled())return [];
+ const user=cloudSession.user.id;
+ await refreshSession();
+ if(user!==cloudSession?.user.id)throw Error('account');
+ const res=await fetch(localCatalog?'/weread-search':cloudURL+'/functions/v1/weread-search',{
+  method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000),
+  headers:{'Content-Type':'application/json',Authorization:'Bearer '+cloudSession.access_token,...(localCatalog?{}:{apikey:cloudKey})},
+  body:JSON.stringify(localCatalog?{user,args}:args)});
+ if(!res.ok||cloudSession?.user.id!==user)throw Error('search');
+ return res.json();
+}
+function editionISBN(v){
+ const n=String(v||'').replace(/^isbn:?/i,'').replace(/[\s-]/g,'').toUpperCase();
+ const sum=(s,fn)=>[...s].reduce((a,c,i)=>a+fn(c==='X'?10:Number(c),i),0);
+ if(/^\d{9}[0-9X]$/.test(n)&&sum(n,(v,i)=>v*(10-i))%11===0){
+  const s='978'+n.slice(0,9);
+  return s+(10-sum(s,(v,i)=>v*(1+2*(i%2)))%10)%10;
+ }
+ return /^97[89]\d{10}$/.test(n)&&sum(n,(v,i)=>v*(1+2*(i%2)))%10===0?n:'';
+}
+const bookNorm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]/gu,'');
+function queryParts(q){
+ const m=q.match(/^《([^》]+)》\s*(.*)$|^(.+?)[（(]([^()（）]+)[)）]$/);
+ if(m)return [m[1]||m[3],m[2]||m[4]];
+ const parts=q.split(/\s+/);
+ return /[\u3400-\u9fff]/.test(q)&&parts.length===2?parts:[q,''];
+}
+function sameEdition(a,b){
+ const isbn=editionISBN(a.isbn);
+ return !!isbn&&isbn===editionISBN(b.isbn)&&['publisher','translator','year'].every(k=>!a[k]||!b[k]||bookNorm(a[k])===bookNorm(b[k]));
+}
+function catalogArt(url){
+ return /^https:\/\//i.test(url||'')&&!/(?:default[_-]?(?:book|cover)|no[_-]?(?:cover|image|pic)|placeholder|book[_-]default|subject[_-]default|\/default\.(?:png|jpg))/i.test(url)?url:'';
+}
+const aliasAuthors={
+ 'Human Acts':/hankang|kanghan|韩江|한강/i,
+ 'The Temple of the Golden Pavilion':/mishima|三島由紀夫|三岛由纪夫/i,
+ 'The Gender Knot':/allang?johnson|艾伦约翰逊/i,
+ 'Das Glasperlenspiel':/hesse|黑塞/i,
+ 'Death and the Penguin':/kurkov|库尔科夫/i,
+ 'Netochka Nezvanova':/dosto|досто|陀思/i,
+ 'A Perfect Day to Be Alone':/aoyama|青山/i
+};
+function rankedBooks(rows,q){
+ const [work,by]=queryParts(q).map(bookNorm),isbn=editionISBN(q),seen=new Set();
+ const chinese=/[\u3400-\u9fff]/.test(q);
+ const priority=['WeRead','Douban Books','Google Books','Open Library','Apple Books'];
+ function score(x){
+  const t=bookNorm(x.title),a=bookNorm(String(x.creator||'').replace(/^\s*[【[(（][^】\])）]{1,12}[】\])）]/,'').replace(/著$/,''));
+  const title=t===work||t===bookNorm(q),author=by&&a===by;
+  const match=isbn&&isbn===editionISBN(x.isbn)?10:title&&author?9:title&&by&&a.includes(by)?8:title?7:
+   t.startsWith(work)&&author?6:t.startsWith(work)?5:t.includes(work)?4:a.includes(work)?3:
+   x.alias&&t===bookNorm(x.alias)?2:bookNorm([x.publisher,x.translator,x.isbn].join(' ')).includes(work)?1:0;
+  const i=priority.findIndex(s=>x.source?.startsWith(s));
+  return match*100+(chinese&&i>=0?10-i:0);
+ }
+ return rows.filter(x=>{
+  const k=[x.source,x.bookId||x.doubanId||x.link,x.title,x.creator,x.publisher,x.translator,x.isbn,x.published,x.year].join('|');
+  if(!x.title||seen.has(k))return false;
+  if(x.alias&&(bookNorm(x.title)!==bookNorm(x.alias)||!aliasAuthors[x.alias]?.test(bookNorm(x.creator))))return false;
+  if(chinese&&score(x)<100&&x.source?.startsWith('Apple'))return false;
+  seen.add(k);return true;
+ }).sort((a,b)=>score(b)-score(a)).slice(0,60);
+}
+async function lookupBooks(q,form,out,seq){
+ const user=cloudSession?.user?.id;
+ const current=()=>seq===lookupSeq&&$('#editor')===form&&$('#modal').open&&user===cloudSession?.user?.id;
+ if(/wrk-|bearer\s|eyJ[\w-]+\./i.test(q)||q.length>120){out.textContent='请只输入书名、作者或 ISBN。';return}
+ const key=JSON.stringify([user,q]);
+ let cached=bookCache.get(key);
+ if(!cached||Date.now()-cached.time>45000){
+  const jobs=bookJobs(queryParts(q)[0]);
+  if(catalogueEnabled())jobs.unshift(weReadCatalog({query:q}));
+  cached={time:Date.now(),jobs};
+  if(bookCache.size>=12)bookCache.delete(bookCache.keys().next().value);
+  bookCache.set(key,cached);
+ }
+ const nodesByRow=new Map();
+ const rows=[],nav=document.createElement('div'),grid=document.createElement('div'),note=document.createElement('div');
+ let filter='All',done=false,selecting=false,failed=false;
+ nav.className='book-sources';grid.className='lookup-grid';note.setAttribute('role','status');
+ out.replaceChildren(nav,note,grid);
+ const group=x=>x.source==='WeRead'?'WeRead':x.source==='Douban Books'?'Douban':'Other';
+ for(const name of ['All','WeRead','Douban','Other']){
+  const btn=document.createElement('button');btn.type='button';btn.textContent=name;
+  btn.onclick=()=>{filter=name;draw()};nav.append(btn);
+ }
+ async function select(x,btn){
+  if(!current()||selecting)return;
+  selecting=true;
+  const img=btn.querySelector('img');
+  let detail=x,warning='';
+  if(x.bookId&&x.source==='WeRead'){
+   note.textContent='正在核对版本…';
+   try{
+    const [info]=await weReadCatalog({bookId:x.bookId});
+    if(info.bookId!==x.bookId)throw Error();
+    detail={...x,...Object.fromEntries(Object.entries(info).filter(([,v])=>v))};
+   }catch{warning='版本详情暂不可用，已保留搜索信息'}
+  }
+  if(!current())return;
+  lookupSeq++;
+  const preferred=rows.find(r=>r.source==='WeRead'&&catalogArt(r.cover)&&sameEdition(detail,r));
+  const cover=img?.naturalWidth>40?img.src:catalogArt(detail.cover)||catalogArt(preferred?.cover);
+
+  for(const k of ['title','creator','cover','link','year','genre','runtime','language','description','publisher','translator','isbn','published','bookId']){
+   if(form.elements[k])form.elements[k].value=(k==='cover'?cover:detail[k])||'';
+  }
+  form.previewCover([detail.source,detail.publisher,detail.translator,detail.published||detail.year,detail.isbn,warning].filter(Boolean).join(' · '),img?.dataset.recovered);
+ }
+ function draw(){
+  if(!current()||selecting)return;
+  for(const btn of nav.children)btn.setAttribute('aria-pressed',btn.textContent===filter);
+  const items=rankedBooks(rows.filter(x=>filter==='All'||group(x)===filter),q);
+  note.textContent=filter==='WeRead'&&!catalogueEnabled()?(localCatalog?'请先登录本人账号。':'微信读书云端搜索尚未启用。'):
+   filter==='WeRead'&&failed?'微信读书暂不可用，请稍后重试。':filter==='Douban'&&!user?'登录后可搜索豆瓣。':
+   items.length?'':done?'暂无可用结果，可更换关键词或手动上传封面。':'正在搜索…';
+  const nodes=items.map(x=>{
+   const wr=rows.find(r=>r.source==='WeRead'&&catalogArt(r.cover)&&sameEdition(x,r));
+   const cover=catalogArt(wr?.cover)||catalogArt(x.cover);
+   const saved=nodesByRow.get(x);if(saved&&saved.cover===cover)return saved.btn;
+   const btn=document.createElement('button');btn.type='button';
+   nodesByRow.set(x,{btn,cover});
+   btn.innerHTML=bookImage({...x,cover,cat:'books'})+'<strong>'+esc(x.title)+'</strong><small>'+esc(x.creator)+'</small>';
+   const image=btn.querySelector('img');
+   if(image&&catalogArt(x.cover)&&x.cover!==cover)image.dataset.backup=x.cover;
+   btn.onclick=()=>select(x,btn);return btn;
+  });
+  grid.replaceChildren(...nodes);
+ }
+ draw();
+ await Promise.allSettled(cached.jobs.map(async(job,i)=>{
+  try{
+   const batch=await job;
+   if(!current()||!batch.length)return;
+   window.rememberBookArt?.(batch);rows.push(...batch);draw();
+  }catch{if(i===0&&catalogueEnabled()){failed=true;bookCache.delete(key)}}
+ }));
+ done=true;draw();
+ if(!rows.length)bookCache.delete(key);
+}

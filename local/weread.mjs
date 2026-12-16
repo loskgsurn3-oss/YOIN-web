@@ -1,3 +1,4 @@
+import {catalog} from '../supabase/functions/weread-search/catalog.js';
 import {createServer} from 'node:http';
 import {readFile,writeFile,mkdir,rename,rm} from 'node:fs/promises';
 import {homedir} from 'node:os';
@@ -9,7 +10,7 @@ import {createProvider} from '../weread-provider.js';
 
 const root=new URL('../',import.meta.url);
 const host='127.0.0.1:18736';
-const files=new Set('index.html weread.js weread-core.js weread-mobile.js weread-provider.js weread.css discovery.js book-covers.js supabase/functions/discovery/core.js manifest.webmanifest icon-192.png icon-512.png cover.webp.png yoin-touch.png yoin-logo.svg'.split(' '));
+const files=new Set('index.html book-catalog.js weread.js weread-core.js weread-mobile.js weread-provider.js weread.css discovery.js book-covers.js supabase/functions/discovery/core.js manifest.webmanifest icon-192.png icon-512.png cover.webp.png yoin-touch.png yoin-logo.svg'.split(' '));
 const types={html:'text/html',js:'text/javascript',css:'text/css',png:'image/png',svg:'image/svg+xml',webmanifest:'application/manifest+json'};
 const fail=()=>{throw Error('unavailable')};
 export async function service({owner,key,dir,request=fetch,delay=2000}){
@@ -50,7 +51,8 @@ export async function service({owner,key,dir,request=fetch,delay=2000}){
   shelf:()=>gateway('/shelf/sync'),progress:(_,id)=>gateway('/book/getprogress',id),
   info:(_,id)=>gateway('/book/info',id),chapters:(_,id)=>gateway('/book/chapterinfo',id)});
  let busy=false;
- async function action(req){
+ const search=catalog(key,request);
+ async function action(req,lookup=false){
   if(req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json'||!/^Bearer \S+$/.test(req.headers.authorization))fail();
   const auth=await request('https://qfdbfkrfssckzpccitlp.supabase.co/auth/v1/user',{
    headers:{apikey:apiKey,Authorization:req.headers.authorization},redirect:'error',signal:AbortSignal.timeout(10000)});
@@ -59,7 +61,9 @@ export async function service({owner,key,dir,request=fetch,delay=2000}){
   req.setEncoding('utf8');
   for await(const part of req){body+=part;if(body.length>4096)fail()}
   const {action,args,user}=JSON.parse(body);
-  if(user!==owner||busy)fail();
+  if(user!==owner)fail();
+  if(lookup)return search(args);
+  if(busy)fail();
   busy=true;
   try{
    if(action==='connect'){
@@ -79,6 +83,10 @@ export async function service({owner,key,dir,request=fetch,delay=2000}){
    if(req.method==='GET'&&req.url==='/yoin-local-ready'){
     res.setHeader('Content-Type','text/plain');
     res.end('YOIN-Reading-Room-v1');return;
+   }
+   if(req.method==='POST'&&req.url==='/weread-search'){
+    res.setHeader('Content-Type','application/json');
+    res.end(JSON.stringify(await action(req,true)));return;
    }
    if(req.method==='POST'&&req.url==='/weread-sync'){
     res.setHeader('Content-Type','application/json');
