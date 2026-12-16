@@ -13,6 +13,8 @@ test('desktop reads credentials only through a private pipe',()=>{
   assert.match(exe,/powershell\.exe$/i);
   assert.ok(!args.join(' ').includes(key)&&!args.join(' ').includes(owner));
   assert.equal(options.env.YOIN_DESKTOP_ACTION,'start');
+  assert.equal(options.windowsHide,false);
+  assert.equal(options.timeout,180000);
   assert.deepEqual(options.stdio,['ignore','pipe','pipe']);
   return {status:0,stdout:owner+'\n'+key};
  });

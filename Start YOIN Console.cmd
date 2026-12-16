@@ -1,0 +1,8 @@
+@echo off
+setlocal DisableDelayedExpansion
+title YOIN - Console
+pushd "%~dp0" || exit /b 1
+echo YOIN / Reading Room - Starting console login...
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -Command "   $ErrorActionPreference='Stop';   try {     Add-Type -AssemblyName System.Security;     $dir=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'YOIN';     $file=Join-Path $dir 'weread.dpapi';     $crypto=[Security.Cryptography.ProtectedData];     $scope=[Security.Cryptography.DataProtectionScope]::CurrentUser;     $utf=[Text.Encoding]::UTF8;     if ([IO.File]::Exists($file)) {       $pair=$utf.GetString($crypto::Unprotect([IO.File]::ReadAllBytes($file),$null,$scope));     } else {       $uid=(Read-Host 'Supabase user UID').Trim().ToLowerInvariant();       if ($uid -notmatch '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$') {throw 'UID'};       $secret=Read-Host 'WeRead API Key' -AsSecureString;       try {$key=[Net.NetworkCredential]::new('', $secret).Password.Trim()} finally {$secret.Dispose()};       if ($key -cnotmatch '^wrk-[!-~]+$') {throw 'Key'};       $pair=$uid+[char]10+$key;       if ((Read-Host 'Remember on this Windows account? [y/N]') -eq 'y') {         [void][IO.Directory]::CreateDirectory($dir);         $temp=Join-Path $dir ([IO.Path]::GetRandomFileName());         try {[IO.File]::WriteAllBytes($temp,$crypto::Protect($utf.GetBytes($pair),$null,$scope)); [IO.File]::Move($temp,$file)} finally {[IO.File]::Delete($temp)};       }     };     Write-Host 'Starting YOIN...';     $pair | node.exe .\local\weread.mjs --console; exit $LASTEXITCODE   } catch {Write-Host 'Cannot start. Check UID, key format and Windows credential access.'; exit 1}"
+if errorlevel 1 pause
+popd

@@ -34,6 +34,13 @@ try {
  $form.ClientSize = New-Object Drawing.Size(460,300)
  $form.StartPosition = 'CenterScreen'
  $form.FormBorderStyle = 'FixedDialog'
+ $form.ShowInTaskbar = $true
+ $form.Add_Shown({
+   $form.TopMost = $true
+   $form.Activate()
+   [void]$uid.Focus()
+   $form.TopMost = $false
+ })
  $form.MaximizeBox = $false
  $form.BackColor = [Drawing.Color]::White
  $form.Font = New-Object Drawing.Font('Segoe UI',10)
@@ -81,11 +88,16 @@ try {
 
 export function desktopLogin(forget=false,run=spawnSync){
  const system=process.env.SystemRoot||'C:\\Windows';
+ console.log(forget?'YOIN | Opening credential settings...':'YOIN | Checking saved login or opening sign-in... (3 minute timeout)');
  const result=run(join(system,'System32','WindowsPowerShell','v1.0','powershell.exe'),
   ['-NoLogo','-NoProfile','-STA','-Command',credentials],{
-   encoding:'utf8',stdio:['ignore','pipe','pipe'],windowsHide:true,
+   encoding:'utf8',stdio:['ignore','pipe','pipe'],windowsHide:false,timeout:180000,
    env:{...process.env,YOIN_DESKTOP_ACTION:forget?'forget':'start'}
   });
+ if(result.error?.code==='ETIMEDOUT'){
+  console.error('Sign-in timed out. Try Start YOIN Console.cmd.');
+  throw Error('Timeout');
+ }
  if(result.status===2)return null;
  if(result.status!==0)throw Error('Windows credentials unavailable');
  if(forget)return null;

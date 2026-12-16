@@ -100,7 +100,10 @@ export async function launch(args){
  }else{
   let input='';
   for await(const part of process.stdin)input+=part;
-  pair={owner:args[0],key:input.trim()};
+  if(args[0]==='--console'){
+   const [owner,key]=input.trim().split(/\r?\n/);
+   pair={owner,key};
+  }else pair={owner:args[0],key:input.trim()};
  }
  const server=await service({...pair,dir:join(homedir(),'.yoin-weread')});
  server.on('error',()=>{
@@ -110,7 +113,7 @@ export async function launch(args){
  server.listen(18736,'127.0.0.1',()=>{
   const url='http://'+host+'/#archive/books';
   console.log('Open '+url+'  |  Keep this window open. Ctrl+C to stop.');
-  if(desktop)openRoom(url);
+  if(desktop||args[0]==='--console')openRoom(url);
  });
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
