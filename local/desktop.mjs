@@ -1,4 +1,4 @@
-import {spawnSync,spawn} from 'node:child_process';
+import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 
 // Static PowerShell commands. No credentials are interpolated or passed in argv.
@@ -106,9 +106,16 @@ export function desktopLogin(forget=false,run=spawnSync){
  return {owner,key};
 }
 
-export function openRoom(url){
- const explorer=join(process.env.SystemRoot,'explorer.exe');
- const child=spawn(explorer,[url],{stdio:'ignore',windowsHide:true});
- child.on('error',()=>console.log('Open the local URL above in your browser.'));
- child.unref();
+export const roomURL='http://127.0.0.1:18736/#archive/books';
+
+// Only the constant loopback URL is passed to Windows. No user input or keys.
+export function openRoom(run=spawnSync){
+ const system=join(process.env.SystemRoot||'C:\Windows','System32');
+ const opts={stdio:'ignore',timeout:8000,windowsHide:false};
+ const start=run(join(system,'cmd.exe'),['/d','/c','start','""',roomURL],
+  {...opts,windowsVerbatimArguments:true});
+ if(start.status===0)return true;
+ const fallback=run(join(system,'WindowsPowerShell','v1.0','powershell.exe'),
+  ['-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop'; Start-Process -FilePath '"+roomURL+"'"],opts);
+ return fallback.status===0;
 }

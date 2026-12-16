@@ -76,6 +76,10 @@ export async function service({owner,key,dir,request=fetch,delay=2000}){
   res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   try{
    if(req.headers.host!==host)fail();
+   if(req.method==='GET'&&req.url==='/yoin-local-ready'){
+    res.setHeader('Content-Type','text/plain');
+    res.end('YOIN-Reading-Room-v1');return;
+   }
    if(req.method==='POST'&&req.url==='/weread-sync'){
     res.setHeader('Content-Type','application/json');
     res.end(JSON.stringify(await action(req)));return;
@@ -87,10 +91,28 @@ export async function service({owner,key,dir,request=fetch,delay=2000}){
   }catch{res.writeHead(403);res.end()}
  });
 }
+export async function runningRoom(request=fetch){
+ try{
+  const response=await request('http://'+host+'/yoin-local-ready',{redirect:'error',signal:AbortSignal.timeout(1600)});
+  return response.status===200&&await response.text()==='YOIN-Reading-Room-v1';
+ }catch{return false}
+}
 export async function launch(args){
  const desktop=args[0]==='--desktop';
- const {desktopLogin,openRoom}=await import('./desktop.mjs');
+ const {desktopLogin,openRoom,roomURL}=await import('./desktop.mjs');
  if(args[0]==='--forget'){desktopLogin(true);return}
+ const autoOpen=desktop||args[0]==='--console';
+ function showRoom(){
+  console.log('Reading Room: '+roomURL);
+  if(autoOpen&&!openRoom()){
+   console.error('Windows could not open the browser. Paste the address above into Chrome.');
+   process.exitCode=1;
+  }
+ }
+ if(autoOpen&&await runningRoom()){
+  console.log('YOIN is already running. Reopening Reading Room.');
+  showRoom();return;
+ }
  const skill=await readFile(join(homedir(),'.agents','skills','weread-skills','SKILL.md'),'utf8');
  if(!/^version:\s*1\.0\.6\s*$/m.test(skill))throw Error('skill');
  let pair;
@@ -106,14 +128,14 @@ export async function launch(args){
   }else pair={owner:args[0],key:input.trim()};
  }
  const server=await service({...pair,dir:join(homedir(),'.yoin-weread')});
- server.on('error',()=>{
+ server.on('error',async error=>{
+  if(autoOpen&&error.code==='EADDRINUSE'&&await runningRoom()){showRoom();return}
   console.error('Local port unavailable. Stop the previous YOIN window with Ctrl+C and try again.');
   process.exitCode=1;
  });
  server.listen(18736,'127.0.0.1',()=>{
-  const url='http://'+host+'/#archive/books';
-  console.log('Open '+url+'  |  Keep this window open. Ctrl+C to stop.');
-  if(desktop||args[0]==='--console')openRoom(url);
+  console.log('YOIN ready. Keep this window open. Ctrl+C to stop.');
+  showRoom();
  });
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

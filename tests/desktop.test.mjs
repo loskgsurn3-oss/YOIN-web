@@ -45,3 +45,17 @@ test('Windows DPAPI first use and subsequent launch',{skip:process.platform!=='w
   }
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+import {openRoom,roomURL} from '../local/desktop.mjs';
+test('Windows uses a fixed URL and an empty START title, with fallback on error',()=>{
+ const calls=[];
+ assert.equal(openRoom((exe,args,opts)=>{
+  calls.push({exe,args,opts});return {status:0};
+ }),true);
+ assert.equal(calls.length,1);
+ assert.deepEqual(calls[0].args,['/d','/c','start','""',roomURL]);
+ assert.equal(calls[0].opts.windowsVerbatimArguments,true);
+ assert.equal(calls[0].opts.windowsHide,false);
+ assert.equal(openRoom(exe=>({status:exe.endsWith('powershell.exe')?0:1})),true);
+ assert.equal(openRoom(()=>({status:null})),false);
+});

@@ -1,4 +1,4 @@
-import {service} from '../local/weread.mjs';
+import {service,runningRoom} from '../local/weread.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
@@ -23,6 +23,8 @@ test('loopback preview isolates the owner and retains only approved fields',asyn
  await new Promise(resolve=>server.listen(18736,'127.0.0.1',resolve));
  t.after(async()=>{server.close();await rm(dir,{recursive:true,force:true})});
  const origin='http://127.0.0.1:18736';
+ assert.equal(await runningRoom(),true);
+ assert.equal(await runningRoom(async()=>new Response("unrelated service")),false);
  const send=(action,authorization='Bearer owner',site=origin)=>fetch(origin+'/weread-sync',{method:'POST',
   headers:{origin:site,authorization,'content-type':'application/json'},body:JSON.stringify({user:owner,action,args:{manual:true}})});
  assert.equal((await send('load','Bearer other')).status,403);
