@@ -1,1 +1,21 @@
-{"name":"YOIN · 2027","short_name":"YOIN","start_url":"./","scope":"./","display":"standalone","background_color":"#faf9f6","theme_color":"#faf9f6","icons":[{"src":"yoin-logo.svg","sizes":"any","type":"image/svg+xml","purpose":"any"},{"src":"yoin-touch.png","sizes":"180x180","type":"image/png"}]}
+{
+  "name": "YOIN · 2027",
+  "short_name": "YOIN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "yoin-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "yoin-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

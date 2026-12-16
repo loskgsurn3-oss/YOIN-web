@@ -210,7 +210,7 @@ export function mirror({owner,desktop,account,current,update}){
    if(queued&&valid()){queued=false;void run('auto')}
   }
  }
- return {run,summary:()=>!desktop&&cached?(navigator.onLine?status:'离线 · 本机缓存'):'',ui(btn){
+ return {run,paired:()=>!!code,summary:()=>!desktop&&cached?(navigator.onLine?status:'离线 · 本机缓存'):'',ui(btn){
   const b=(a,label)=>btn('mobile-'+a,label,running);
   const controls=desktop?(code?b('publish','Sync to phone')+b('show','Pairing code')+b('remove','Stop & remove')+b('pair','Restore pairing'):
    b('create','Enable phone sync'))+(code?'':b('pair','Restore pairing')) :

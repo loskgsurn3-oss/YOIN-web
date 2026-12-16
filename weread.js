@@ -142,10 +142,12 @@ function paint(){
  if(settings){
   const live=connected();
   if(!provider){
-   settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?'Paired · Web sync':'Web sync'}</small></header>
-    <p>${owner?'电脑和手机网页均可配对。刷新只读取加密副本，获取新进度需运行电脑启动器。':'请先登录与电脑相同的 YOIN 账号。'}</p>
-    ${live?'<small>上次微信读书同步（北京时间）　'+synced(state.synced)+'</small>':''}
-    ${phone?.ui(button)||''}`;
+   settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${!owner?'请登录':phone?.paired()?'Paired':'未配对'}</small></header>
+    <p>${owner?(phone?.paired()?'刷新会读取云端加密副本。新进度由电脑同步。':'用电脑显示的配对码连接此浏览器。'):'请先登录与电脑相同的 YOIN 账号。'}</p>
+    <small>上次微信读书同步（北京时间） <span style="white-space:nowrap">${live?synced(state.synced):'—'}</span></small>
+    ${phone?.ui(button)||''}
+    <p>已确认书籍 · 阅读进度与时长<br>完整书架云端同步、微信读书实时搜索暂未开放。</p>
+    ${button('room','Reading Room →')}`;
   }else settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?state.enabled?'Connected':'Paused':'Not connected'}</small></header>
    <p>${provider?.personal?'<p>本机预览 · 主档案仅可下载，网页修改仅在当前标签页有效。阅读进度保存在本机。</p>':''}
    ${live?'仅同步阅读进度与书目信息。不会同步私人笔记或发送给 DeepSeek。':provider?.personal?'仅本机保存。先登录本人账号，再连接微信读书。': '微信读书 · 尚未开放连接。现有在读书籍仍可在 Reading Room 查看。'}</p>
