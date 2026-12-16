@@ -66,8 +66,17 @@ export function createProvider(adapter,clock=()=>Math.floor(Date.now()/1000)){
     const updated=normalize(row,progress,info,directory,time);
     const old=books.get(id);
     updated.cover=infoCover(id,info)||old.cover||updated.cover;
+    if(old.firstSeen)updated.firstSeen=old.firstSeen;
     if(old.coverAttempt)updated.coverAttempt=old.coverAttempt;
     books.set(id,updated);
+   }
+   const previousIds=new Set(start.books.map(b=>b.bookId));
+   for(const row of rows){
+    const item={...books.get(row.bookId),publicShelf:true};
+    books.set(row.bookId,item);
+    item.finished=row.finishReading===1;
+    if(!item.firstSeen&&start.synced&&!previousIds.has(row.bookId))item.firstSeen=time;
+    if(!item.last&&Number.isSafeInteger(row.readUpdateTime)&&row.readUpdateTime>0&&row.readUpdateTime<=time)item.last=row.readUpdateTime;
    }
    // Publish only a complete batch. An interrupted run leaves the prior snapshot intact.
    return await adapter.save({...start,books:[...books.values()],synced:time});

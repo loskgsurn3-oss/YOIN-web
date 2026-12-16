@@ -45,11 +45,12 @@ export function infoCover(id,info){
 export function shelfRows(shelf){
  if(!Array.isArray(shelf?.books)||shelf.errcode)throw Error('shelf');
  const seen=new Set();
+ const excluded=new Set(shelf.books.filter(b=>b?.secret!==0).map(b=>b?.bookId));
  return shelf.books.filter(b=>{
   if(!text(b?.bookId)||!text(b.title))throw Error('invalid shelf row');
   if(seen.has(b.bookId))return false;
   seen.add(b.bookId);
-  return b.secret===0;
+  return !excluded.has(b.bookId);
  });
 }
 export function changes(shelf,previous=[],limit=5){

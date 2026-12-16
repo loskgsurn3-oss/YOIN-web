@@ -35,3 +35,15 @@ test('mirror only updates its own row and rejects stale or conflicting writes',a
  await run('remove');assert.equal(await run('read'),null);
  await assert.rejects(run('publish'));
 });
+test('expanded encrypted shelf keeps pending books separate and rejects private or unverified rows',async()=>{
+ const books=state.books.map(b=>({...b,publicShelf:true,progress:b.progress??null,highlights:'PRIVATE',publisher:'版'}));
+ books.push({...books[1],bookId:'hidden',secret:1},{...books[1],bookId:'unknown',publicShelf:undefined});
+ const full={...state,fullShelf:true,books};
+ const result=await unseal(await seal(full,code,owner),code,owner);
+ assert.deepEqual(result.books.map(b=>b.bookId),['w1','w2','w3']);
+ assert.equal(result.decisions.length,1);
+ assert.equal(result.books[1].progress,null);
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE|hidden|unknown/);
+ assert.deepEqual(snapshot(result),result);
+ assert.equal(snapshot({...full,fullShelf:false}).books.length,1);
+});

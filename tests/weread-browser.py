@@ -34,27 +34,35 @@ for w in ([320,390] if wk else [375,430,1280]):
  t.wait_for_function('!!window.weread')
  ev=t.evaluate
  ev("""()=>{cloudSession={user:{id:'abc'},access_token:'mock',expires_at:9999999999};db.entries=[{id:'one',cat:'books',title:'A Long Journey',creator:'A Writer',rating:5,status:'进行中',date:'2024-01-02',notes:'save me'}];go('books')}""")
- t.wait_for_selector('.wr-pending')
+ t.wait_for_selector('.wr-grid .wr-tile')
  assert ev('db.entries.length===1 && !JSON.stringify(db).includes("测试作品二")')
  def click(s):t.locator(s).first.click()
  def openlist():
-  if not ev("$('.wr-pending').open"):click('.wr-pending summary')
+  if t.locator('[data-wr=expand][aria-expanded=false]').count():click('[data-wr=expand]')
+ assert t.locator('.wr-tile').count()==4
+ click('[data-value=reading]');assert t.locator('.wr-tile').count()==1
+ click('[data-value=done]');assert t.locator('.wr-tile').count()==4
+ click('[data-value=all]');t.select_option('#wrSort','progress')
+ assert '100%' in t.locator('.wr-tile').first.inner_text()
+ def act(book,action):
+  click('.wr-tile[data-book='+book+']')
+  click('#modal [data-wr='+action+']')
  openlist()
  t.wait_for_function("document.querySelector('[data-book=w6] img')?.naturalWidth>0",timeout=5000)
  assert ev("weread.model().pending.find(x=>x.bookId==='w6').progress===null")
- click('[data-book=w1] [data-wr=link]')
+ act('w1','link')
  t.select_option('#wrExisting','0');click('[data-wr=confirm]')
  t.wait_for_selector('.wr-progress')
  assert ev("$('.wr-progress em').textContent==='46%'")
  assert ev("document.documentElement.scrollWidth<=innerWidth")
  if os.getenv('YOIN_CAPTURE'):
   t.locator('#wrRoom').screenshot(path=os.path.join(os.environ['YOIN_CAPTURE'],'wr'+str(w)+'.png'))
- openlist();click('[data-book=w2] [data-wr=ignore]');click('[data-wr=restore]')
- click('[data-book=w2] [data-wr=add]')
+ openlist();act('w2','ignore');act('w2','restore')
+ act('w2','add')
  assert t.input_value('#wrDate')=='2024-02-29'
  click('[data-wr=confirm]');t.wait_for_function('weread.model().archive.length===2')
  assert ev("db.entries.length===1&&db.entries[0].notes==='save me'&&db.entries[0].rating===5")
- openlist();click('[data-book=w6] [data-wr=add]')
+ openlist();act('w6','add')
  assert '进度待同步' in t.inner_text('#modal') and 'null%' not in t.inner_text('#modal')
  t.fill('#wrDate','2023-01-01');click('[data-wr=confirm]')
  t.wait_for_function('weread.model().archive.length===3')
