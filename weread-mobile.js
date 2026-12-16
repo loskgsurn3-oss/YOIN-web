@@ -93,6 +93,8 @@ function device(owner,value){
 }
 export function mirror({owner,desktop,account,current,update}){
  let code='',status='',running=false,queued=false,stamp=0;
+ const cacheKey='snapshot/'+owner;
+ let cached=false;
  const valid=()=>owner&&owner===account();
  const request=(...args)=>{check(valid());return cloudRequest(...args)};
  const notify=()=>{if(valid())update()};
@@ -109,11 +111,21 @@ export function mirror({owner,desktop,account,current,update}){
    if(action==='init'){
     code=await device(owner)||'';
     if(!code||!valid())return;
+    if(!desktop){
+     try{
+      const box=await device(cacheKey);
+      if(box&&valid()){
+       const saved=await unseal(box,code,owner);
+       if(!valid())return;
+       cached=true;status='本机缓存 · 正在检查云端副本';update(saved);
+      }
+     }catch{} // A corrupt cache must not prevent a fresh read.
+    }
     action='auto';
    }
    if(action==='show'){showCode();return}
    if(action==='forget'){
-    await device(owner,null);code='';status='已解除本机配对。';
+    await device(owner,null);code='';cached=false;await device(cacheKey,null);status='已解除本机配对。';
     if(valid())update(null);return;
    }
    if(action==='auto'){
@@ -150,7 +162,7 @@ export function mirror({owner,desktop,account,current,update}){
    }
    if(!result){
     status='电脑尚未发布或已停止同步。';
-    if(!desktop){update(null);stamp=Date.now()}
+    if(!desktop){cached=false;update(null);stamp=Date.now();await device(cacheKey,null)}
     return;
    }
    if(code!==candidate){await device(owner,candidate);code=candidate}
@@ -158,7 +170,13 @@ export function mirror({owner,desktop,account,current,update}){
    if(!valid())return;
    stamp=Date.now();
    status=(desktop?'已发布':'已接收')+' · '+result.books.length+' 本';
-   if(!desktop)update(result);
+   if(!desktop){
+    cached=true;
+    status='已核对云端副本 · '+result.books.length+' 本 · '+new Date().toLocaleString();
+    try{await device(cacheKey,await seal(result,code,owner))}
+    catch{status+=' · 本机缓存失败'}
+    if(valid())update(result);
+   }
    if(action==='create')showCode();
   }catch{
    if(action==='create'&&code&&valid()){
@@ -168,17 +186,17 @@ export function mirror({owner,desktop,account,current,update}){
      if(Array.isArray(rows)&&!rows.length){await device(owner,null);code=''}
     }catch{}
    }
-   status='同步未完成。请检查登录、网络和配对码，已有数据保留。';
+   status=(!desktop&&cached?'本机缓存 · 未核对最新副本。':'')+'同步未完成。请检查登录、网络和配对码，已有数据保留。';
   }finally{
    running=false;notify();
    if(queued&&valid()){queued=false;void run('auto')}
   }
  }
- return {run,ui(btn){
+ return {run,summary:()=>!desktop&&cached?(navigator.onLine?status:'离线 · 本机缓存'):'',ui(btn){
   const b=(a,label)=>btn('mobile-'+a,label,running);
   const controls=desktop?(code?b('publish','Sync to phone')+b('show','Pairing code')+b('remove','Stop & remove')+b('pair','Restore pairing'):
    b('create','Enable phone sync'))+(code?'':b('pair','Restore pairing')) :
    code?b('read','Refresh')+b('forget','Unpair'):b('pair','Pair with computer');
-  return '<div class="wr-foot">'+controls+'</div><small role="status">'+status+'</small>';
+  return '<div class="wr-foot">'+controls+'</div><small role="status">'+(!desktop&&cached&&!navigator.onLine?'离线 · 本机缓存':status)+'</small>';
  }};
 }

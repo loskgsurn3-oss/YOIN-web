@@ -67,14 +67,14 @@ function paint(){
  if(settings){
   const live=connected();
   if(!provider){
-   settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?'Paired · Read only':'Phone sync'}</small></header>
-    <p>${owner?'在电脑本机版启用手机同步，然后输入配对码。仅显示已确认的书目与进度。':'请先登录与电脑相同的 YOIN 账号。'}</p>
-    ${live?'<small>Last sync　'+synced(state.synced)+'</small>':''}
+   settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?'Paired · Read only':'Web sync'}</small></header>
+    <p>${owner?'电脑和手机网页均可配对。刷新只读取加密副本，获取新进度需运行电脑启动器。':'请先登录与电脑相同的 YOIN 账号。'}</p>
+    ${live?'<small>上次微信读书同步（北京时间）　'+synced(state.synced)+'</small>':''}
     ${phone?.ui(button)||''}`;
   }else settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?state.enabled?'Connected':'Paused':'Not connected'}</small></header>
    <p>${provider?.personal?'<p>本机预览 · 主档案仅可下载，网页修改仅在当前标签页有效。阅读进度保存在本机。</p>':''}
    ${live?'仅同步阅读进度与书目信息。不会同步私人笔记或发送给 DeepSeek。':provider?.personal?'仅本机保存。先登录本人账号，再连接微信读书。': '微信读书 · 尚未开放连接。现有在读书籍仍可在 Reading Room 查看。'}</p>
-   <div class="wr-foot"><small>Last sync　${synced(state.synced)}</small>
+   <div class="wr-foot"><small>上次微信读书同步（北京时间）　${synced(state.synced)}</small>
     ${live?button('sync',busy?'Syncing…':'Sync now',busy||!state.enabled)+button('toggle',state.enabled?'Pause sync':'Resume sync',busy)+button('disconnect','Disconnect',busy):provider?.personal?button('connect','Connect locally',busy||!owner):button('room','Reading Room →')}</div>
    <div role="status">${esc(message)}</div>
    ${provider.personal&&phone&&live?'<h4>Phone sync</h4><p>仅发布确认的书目和进度。手机只读，微信读书密钥留在电脑。</p>'+phone.ui(button):''}`;
@@ -82,7 +82,8 @@ function paint(){
  if(room){
   const m=model();
   pendingOpen=room.querySelector('details')?.open??pendingOpen;
-  room.innerHTML=current(m.archive,m)+pending(m)+'<div role="status">'+esc(message)+'</div><header><h3>The Collection</h3><small>02 / Books</small></header>';
+  const info=!provider&&connected()?`<p role="status">上次微信读书同步（北京时间） ${synced(state.synced)}<br>${esc(phone?.summary()||'')} · ${button('mobile-read','刷新副本')}</p>`:'';
+  room.innerHTML=info+current(m.archive,m)+pending(m)+'<div role="status">'+esc(message)+'</div><header><h3>The Collection</h3><small>02 / Books</small></header>';
   const list=room.querySelector('details');
   if(list){
    list.ontoggle=()=>{if(list.open&&list.isConnected)scheduleArt()};
@@ -250,6 +251,8 @@ function resumePhone(){
 }
 document.addEventListener('visibilitychange',resumePhone);
 window.addEventListener('pageshow',resumePhone);
+window.addEventListener('offline',()=>{if(!provider)paint()});
+window.addEventListener('online',()=>{if(!provider&&connected())void phone?.run('read')});
 window.addEventListener('focus',resumePhone);
 window.addEventListener('focus',()=>{if(owner!==account())mount();if(connected()&&syncDue(state,now()))void run('sync')});
 mount();
