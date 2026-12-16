@@ -26,16 +26,19 @@ function progress(b){
 function current(entries,m){
  const active=entries.filter(e=>{
   const b=m.linked.get(e.id);
+  if(e.readPercent||e.readChapter||e.readPage||e.readTotal)return e.cat==='books'&&e.status==='进行中';
   return b?.progress!=null?b.progress>0&&b.progress<100:e.cat==='books'&&e.status==='进行中';
  }).sort((a,b)=>(m.linked.get(b.id)?.last||0)-(m.linked.get(a.id)?.last||0)||b.date.localeCompare(a.date));
  const result=active.map(e=>{
   const b=m.linked.get(e.id);
+  const manual=readingDisplay(e,true);
   const art=e.cover?e:{...e,cover:b?.cover||'',manual:!!b};
   return `<article class="wr-work">
     <button class="wr-art" data-wr="open" data-entry="${esc(e.id)}" aria-label="${esc(e.title)}">${bookImage(art)}</button>
     <div><button data-wr="open" data-entry="${esc(e.id)}" class="wr-title">${esc(e.title)}</button>
     <div class="wr-author">${esc(e.creator)}</div>
-    ${b?progress(b)+reader(b):`<p class="wr-unsynced">In progress</p><small>Recorded　${esc(e.date)}</small>`}
+    ${manual?manual+(b?reader(b):''):b?progress(b)+reader(b):`<p class="wr-unsynced">In progress</p><small>Recorded　${esc(e.date)}</small>`}
+    ${readingButton(e)}
     </div></article>`;
  }).join('');
  return `<header><h3>Currently Reading</h3><small>01 / ${active.length} in progress</small></header>
