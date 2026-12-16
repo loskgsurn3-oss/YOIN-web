@@ -82,7 +82,9 @@ export async function service({owner,key,dir,request=fetch,delay=2000}){
    }
    if(req.method==='POST'&&req.url==='/weread-sync'){
     res.setHeader('Content-Type','application/json');
-    res.end(JSON.stringify(await action(req)));return;
+    const state=await action(req);
+    const fullShelf=process.env.YOIN_AUTHORIZED_SHELF_OWNER===owner&&state.books.every(b=>b.publicShelf===true);
+    res.end(JSON.stringify({...state,fullShelf}));return;
    }
    const path=req.url.split('?')[0].slice(1)||'index.html';
    if(req.method!=='GET'||!files.has(path))fail();

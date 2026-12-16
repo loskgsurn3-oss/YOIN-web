@@ -1,11 +1,11 @@
 .wr{min-width:0;overflow-wrap:anywhere}
 #wrSettings{border-top:2px solid;margin-top:28px}
-.wr header,.wr-foot,.wr-pending article{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.wr header,.wr-foot{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .wr header{padding:14px 0 10px;border-bottom:1px solid}
 .wr header h3{margin:0;font-size:clamp(22px,3vw,36px);letter-spacing:-.05em}
 .wr header em,.wr-unsynced{font:italic 26px Georgia,serif}
 .wr small{letter-spacing:.08em;font-size:11px;text-transform:uppercase}
-.wr p,.wr-pending{line-height:1.6;font-size:14px}
+.wr p{line-height:1.6;font-size:14px}
 .wr button,.wr a,.wr summary{background:none;color:inherit;padding:8px 0;border:0;border-bottom:1px solid;border-radius:0;font-size:14px;min-height:40px;cursor:pointer;text-align:left}
 .wr button:hover,.wr a:hover{background:#fbe8ef}
 .wr-works{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 30px}
@@ -24,8 +24,6 @@
 .wr progress::-moz-progress-bar{background:#ed9bb6}
 .wr-progress small{display:block;font-size:10px;margin-top:5px}
 .wr-foot{padding:10px 0}
-.wr-pending article{border-bottom:1px solid #ccc;padding:10px 0}
-.wr-pending button{margin-right:10px}
 #wrRoom header:last-child{margin-bottom:14px;border-top:2px solid}
 #modal .wr{padding:14px 0}
 #modal .wr button{margin:8px 15px 0 0}
@@ -36,10 +34,6 @@
  .wr header{padding:10px 0}
  .wr-unsynced{margin:12px 0 4px;font-size:21px}
 }
-.wr-pending summary{list-style:none;display:flex;justify-content:space-between;align-items:center}
-.wr-pending summary::-webkit-details-marker{display:none}
-.wr-pending summary::after{content:'+';font:20px Georgia,serif}
-.wr-pending[open] summary::after{content:'−'}
 .wr button:disabled{opacity:.5;cursor:default}
 @media(min-width:781px){
  .wr-work:only-child{grid-column:1/-1;grid-template-columns:min(18%,180px) minmax(0,1fr);gap:clamp(24px,4vw,60px)}
@@ -47,3 +41,35 @@
  .wr-work:only-child .wr-progress{max-width:680px}
 }
 .wr .wr-thumb{float:left;width:40px;height:60px;object-fit:contain;margin:0 12px 4px 0}
+.wr-shelf{margin:28px 0}
+.wr-shelf>p{font-size:12px;color:#555}
+.wr-tools,.wr-tools>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 18px}
+.wr-tools select{width:auto;max-width:100%;border:0;border-bottom:1px solid;background:transparent;border-radius:0;padding:7px 0}
+.wr-tools button{border:0}
+.wr-tools [aria-pressed=true]{box-shadow:none;border-bottom:3px solid #ed9bb6;font-weight:bold}
+.wr-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 22px;margin:18px 0}
+.wr .wr-tile{display:flex;flex-direction:column;min-width:0;align-items:stretch;gap:5px;border:0;padding:0;overflow-wrap:anywhere}
+.wr-tile strong{font-size:17px;line-height:1.35;margin-top:5px}
+.wr-image{display:grid;place-items:center;aspect-ratio:2/3;background:#f4f3f0;overflow:hidden;position:relative}
+.wr .wr-image img{position:absolute;inset:0;width:100%;height:100%;margin:0;object-fit:contain}
+.wr-tile i{font:italic 22px Georgia,serif;margin-top:auto;padding-top:6px}
+.wr-tile progress{height:2px;margin:0}
+.wr .wr-all{width:100%;text-align:center;border:1px solid;font-weight:bold;letter-spacing:.1em;min-height:46px}
+.wr-spread{display:grid;grid-template-columns:30% minmax(0,1fr);gap:16px}
+.wr-progress .wr-times{display:flex;flex-wrap:wrap;gap:3px 14px}
+.wr-times span{white-space:nowrap;letter-spacing:0}
+.wr a{color:#111}
+@media(max-width:700px){
+ .wr-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 10px}
+ .wr-tile strong{font-size:14px}
+ .wr .wr-tile,.wr-tools button{font-size:12px}
+ .wr-tools>div{width:100%;gap:4px}
+ .wr-spread .wr-progress em{font-size:34px}
+}
+.wr-tile i small{display:block;font:12px/1.4 Arial,sans-serif}
+.wr-tools #wrSort{background:#fff;border:0;border-bottom:1px solid #111;border-radius:0}
+@media(max-width:700px){
+ .wr-preview{grid-auto-flow:column;grid-auto-columns:calc((100% - 20px)/3);grid-template-columns:none;overflow-x:auto;scroll-snap-type:x mandatory}
+ .wr-preview .wr-tile{scroll-snap-align:start}
+ .wr-tile i{font-size:19px}
+}

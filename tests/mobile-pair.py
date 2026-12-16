@@ -21,8 +21,8 @@ with sync_playwright() as p:
   t.route('https://**/*',remote)
   if pc:t.route('**/weread-provider.js',lambda r:r.fulfill(content_type='text/javascript',body="""
    async function provider(action,args,owner){
-    return {owner,connected:true,enabled:true,attempt:Math.floor(Date.now()/1000),synced:123456,
-     books:[{bookId:'a',title:'测试样书',progress:30,creator:'Author',duration:11707,chapter:'第一章',notes:'SECRET',cover:'https://cdn.weread.qq.com/a'}],
+    return {owner,connected:true,fullShelf:!!window.testFull,enabled:args.enabled!==false,attempt:Math.floor(Date.now()/1000),synced:123456,
+     books:[{publicShelf:true,bookId:'b',title:'Pending',progress:null,reader:'https://weread.qq.com/web/reader/123'},{publicShelf:true,bookId:'a',title:'测试样书',progress:30,creator:'Author',duration:11707,chapter:'第一章',notes:'SECRET',cover:'https://cdn.weread.qq.com/a'}],
      decisions:[{action:'add',entryId:'wr-1',bookId:'a',date:'2026-12-01'}]};
    }provider.personal=true;export default provider;"""))
   t.goto('http://127.0.0.1:8267/')
@@ -38,6 +38,14 @@ with sync_playwright() as p:
  a.click('[data-wr=mobile-create]')
  a.wait_for_selector('[data-wr=mobile-show]:enabled')
  assert key and 'SECRET' not in str(store) and '测试样书' not in str(store)
+ web=visit(desktop,1280)
+ web.on('dialog',lambda d:d.accept(key[0]))
+ web.click('[data-wr=mobile-pair]')
+ web.wait_for_selector('[data-wr=mobile-read]')
+ web.evaluate("go('books')")
+ web.wait_for_selector('.wr-progress')
+ assert '30%' in web.inner_text('#wrRoom')
+ assert web.evaluate('db.entries.length===0')
  b=visit(phone,320)
  b.once('dialog',lambda d:d.accept('0'*32))
  b.click('[data-wr=mobile-pair]')
@@ -59,7 +67,31 @@ with sync_playwright() as p:
  b.click('[data-wr=mobile-read]')
  b.wait_for_selector('#wrSettings :text("同步未完成")')
  assert b.evaluate('weread.model().archive.length===1')
+ web.reload()
+ web.wait_for_function('!!window.weread')
+ web.evaluate("()=>{cloudSession={user:{id:'abc'},access_token:'mock',expires_at:9999999999};go('books')}")
+ web.wait_for_selector('#wrRoom :text("本机缓存")')
+ assert '30%' in web.inner_text('#wrRoom')
  offline=False
+ a.evaluate("()=>{window.testFull=true}")
+ a.click('[data-wr=toggle]')
+ a.wait_for_selector('#wrSettings small:text("Paused")')
+ a.click('[data-wr=toggle]')
+ a.wait_for_selector('#wrSettings :text("已发布 · 2 本")')
+ b.click('[data-wr=mobile-read]')
+ b.wait_for_selector('#wrSettings :text("已核对云端副本 · 2 本")')
+ b.evaluate("go('books')")
+ web.click('[data-wr=mobile-read]:enabled')
+ web.wait_for_selector('#wrRoom :text("已核对云端副本")')
+ for client in [b,web]:
+  client.wait_for_selector('.wr-tile[data-book=b]')
+  assert '待同步' in client.inner_text('.wr-tile[data-book=b]')
+  assert client.evaluate('weread.model().archive.length===1&&db.entries.length===0')
+  client.click('.wr-tile[data-book=b]')
+  assert client.locator('#modal a svg').count()==1
+  assert client.locator('#modal [data-wr=add]').count()==0
+  client.click('[aria-label=关闭]')
+ b.evaluate("go('settings')")
  a.click('[data-wr=mobile-remove]')
  a.wait_for_selector('[data-wr=mobile-create]')
  b.click('[data-wr=mobile-read]')
