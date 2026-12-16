@@ -75,7 +75,11 @@ function rankedBooks(rows,q){
  }
  return rows.filter(x=>{
   const k=[x.source,x.bookId||x.doubanId||x.link,x.title,x.creator,x.publisher,x.translator,x.isbn,x.published,x.year].join('|');
-  if(isbn&&!work&&editionISBN(x.isbn)&&editionISBN(x.isbn)!==isbn)return false;
+  if(isbn&&editionISBN(x.isbn)!==isbn){
+   // Only live store results can supply a missing ISBN at selection time.
+   if(editionISBN(x.isbn)||x.source!=='WeRead'||x.fromFile)return false;
+   if(work&&!bookNorm(x.title).includes(work)&&!bookNorm(x.creator).includes(work))return false;
+  }
   if(!x.title||seen.has(k))return false;
   if(x.alias&&(bookNorm(x.title)!==bookNorm(x.alias)||!aliasAuthors[x.alias]?.test(bookNorm(x.creator))))return false;
   if(chinese&&!x.alias&&x.source?.startsWith('Apple')&&!bookNorm(x.title).includes(work)&&!bookNorm(x.creator).includes(work)&&!isbn)return false;

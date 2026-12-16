@@ -36,3 +36,8 @@ test('title, author and ISBN combined favor verified editions',()=>{
  const book={title,creator:author,isbn};
  assert.equal(rankedBooks([{...book,isbn:'9787532763689'},book],q)[0],book);
 });
+test('ISBN queries exclude mismatches and unrelated books without metadata',()=>{
+ const exact={title:'少年來了',isbn:'9789864892341'};
+ const items=rankedBooks([exact,{title:'竇娥寃',source:'Apple Books TW'},{...exact,isbn:'9780140328721'}],'《少年來了》韓江 ISBN 9789864892341');
+ assert.equal(items.length,1);assert.equal(items[0],exact);
+});
