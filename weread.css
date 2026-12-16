@@ -73,3 +73,11 @@
  .wr-preview .wr-tile{scroll-snap-align:start}
  .wr-tile i{font-size:19px}
 }
+.wr #wrSearch{width:100%;border:0;border-bottom:1px solid #999;border-radius:0;padding:10px 0;font-size:16px;background:none}
+.wr .wr-all{background:#111;color:white;border-color:#111;min-height:48px}
+.wr .wr-all:hover,.wr .wr-all:focus-visible{background:#f3a4bd;color:#111}
+.wr .wr-badge{position:absolute;left:0;bottom:0;background:#111;color:white;padding:4px 6px;font-size:10px;letter-spacing:.06em}
+.wr .wr-image img{background:#f4f3f0}
+@media(max-width:700px){
+ .wr-preview:has(>:nth-child(4)){grid-auto-columns:calc((100% - 30px)/3.22);scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+}

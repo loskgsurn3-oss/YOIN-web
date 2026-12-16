@@ -5,11 +5,16 @@ with sync_playwright() as p:
  desktop=p.chromium.launch(executable_path=os.getenv('YOIN_CHROMIUM'))
  phone=p.webkit.launch(executable_path=p.webkit.executable_path)
  store=[]
+ archive={'updated_at':'v1','data':{'entries':[{'id':'mybook','cat':'books','title':'Manual','notes':'private','status':'进行中','date':'2026-12-01'}]}}
  offline=False
  def remote(route):
   req=route.request
   if offline:route.abort();return
-  if 'yoin_entries' not in req.url or 'archive-v1' in req.url:
+  if 'archive-v1' in req.url:
+   if req.method=='PATCH':archive.update(req.post_data_json)
+   route.fulfill(json=[archive],headers={'Access-Control-Allow-Origin':'*'})
+   return
+  if 'yoin_entries' not in req.url:
    route.abort();return
   if req.method in ('PATCH','POST'):store[:]=[req.post_data_json]
   result=store.copy()
@@ -89,13 +94,33 @@ with sync_playwright() as p:
   assert client.evaluate('weread.model().archive.length===1&&db.entries.length===0')
   client.click('.wr-tile[data-book=b]')
   assert client.locator('#modal a svg').count()==1
-  assert client.locator('#modal [data-wr=add]').count()==0
+  assert client.locator('#modal [data-wr=add]').count()==1
   client.click('[aria-label=关闭]')
+ for client in [b,web]:
+  client.evaluate("async()=>{syncMeta={user:'abc'};await cloudAuto()}")
+ web.click('.wr-tile[data-book=b]')
+ web.set_input_files('#wrFile','icon-192.png')
+ web.wait_for_selector('#modal img[src^="data:"]')
+ web.click('#modal [data-wr=add]')
+ web.fill('#wrDate','2026-12-01')
+ web.click('#modal [data-wr=confirm]')
+ web.wait_for_function('!cloudBusy && !syncMeta.dirty')
+ assert 'Pending' not in str(archive) and len(archive['data']['entries'])==1
+ b.evaluate('cloudAuto()')
+ b.wait_for_selector('.wr-tile[data-book=b] .wr-badge')
+ b.click('.wr-tile[data-book=a]')
+ assert not b.locator('#modal [data-wr=add]').count()
+ b.click('#modal [data-wr=link]')
+ b.select_option('#wrExisting','0')
+ b.click('#modal [data-wr=confirm]')
+ b.wait_for_function('!cloudBusy && !syncMeta.dirty')
+ web.evaluate('cloudAuto()')
+ assert web.evaluate("weread.model().linked.get('mybook').progress===30 && db.entries[0].notes==='private'")
  b.evaluate("go('settings')")
  a.click('[data-wr=mobile-remove]')
  a.wait_for_selector('[data-wr=mobile-create]')
  b.click('[data-wr=mobile-read]')
- b.wait_for_function('weread.model().archive.length===0')
+ b.wait_for_function('weread.model().archive.length===1')
  assert not store
  print('Chromium to WebKit encrypted pairing, restore and logout OK')
  desktop.close();phone.close()

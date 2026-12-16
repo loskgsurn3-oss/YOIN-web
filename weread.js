@@ -1,4 +1,4 @@
-import {mirror} from './weread-mobile.js';
+import {mirror,device} from './weread-mobile.js';
 import provider from './weread-provider.js';
 import {candidates,dayCN,duration,project,syncDue} from './weread-core.js';
 
@@ -8,9 +8,37 @@ const now=()=>Math.floor(Date.now()/1000);
 let owner='',state=empty(),busy=false,message='',generation=0;
 let phone=null;
 const connected=()=>!!(owner&&owner===account()&&state.connected);
+let query='',art=new Map();
+const artKey=()=> 'manual-covers/'+owner;
+function illustrated(b){
+ return art.has(b.bookId)?{...b,cover:art.get(b.bookId)}:b;
+}
+function webChoice(b){
+ if(provider||!b.ref||!connected()||syncMeta.user!==owner)return;
+ const d=db.readingLinks?.[b.ref];
+ if(d?.action==='link'&&!db.entries.some(e=>e.id===d.entryId&&e.cat==='books'))return;
+ if(d)return {...d,bookId:b.bookId};
+}
+function choice(b){
+ return webChoice(b)||state.decisions.find(d=>d.bookId===b.bookId);
+}
 function model(){
- const {books,decisions}=connected()?state:empty();
- return project(db.entries,books,decisions);
+ if(!connected())return project(db.entries,[],[]);
+ return project(db.entries,state.books.map(illustrated),state.books.map(choice).filter(Boolean));
+}
+function saveChoice(b,d){
+ if(!connected()||!b.ref||!state.books.includes(b)||!cloudReady||syncMeta.user!==owner||cloudBusy||syncMeta.dirty){
+  alert('请先确认私人档案已同步，重新打开书籍后再试。');return;
+ }
+ const previous=db.readingLinks;
+ const next={...previous};
+ if(d){
+  if(d.action==='link'&&(!db.entries.some(e=>e.id===d.entryId&&e.cat==='books')||model().linked.has(d.entryId)))return;
+  next[b.ref]={action:d.action,entryId:d.entryId,date:d.date};
+ }else delete next[b.ref];
+ db.readingLinks=next;
+ if(!save(true)){db.readingLinks=previous;alert('保存失败，请检查本机空间。');return}
+ closeModal();render();
 }
 const button=(a,label,disabled=false)=>`<button type="button" data-wr="${a}" ${disabled?'disabled':''}>${label}</button>`;
 const stamp=s=>s?dayCN(s):'—';
@@ -47,7 +75,8 @@ function current(entries,m){
  ${!connected()?`<div class="wr-foot">${button('settings','WeRead · Integrations →')}</div>`:''}`;
 }
 function thumb(b){
- return b.cover?`<img class="wr-thumb" src="${esc(b.cover)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="window.weread.missingCover(this.closest('[data-book]').dataset.book,true);this.remove()">`:'';
+ b=illustrated(b);
+ return b.cover?`<img class="wr-thumb" src="${esc(b.cover)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="window.weread.missingCover(this.closest('[data-book]').dataset.book,true);this.replaceWith(document.createTextNode('点击补图'))">`:'';
 }
 let filter='all',order='activity',expanded=false;
 function statusOf(b){
@@ -60,38 +89,60 @@ function shelf(){
  const recent=b=>Math.max(b.last||0,b.firstSeen||0);
  const rank={reading:0,unread:1,done:2,pending:3};
  const score={activity:recent,recent:b=>b.last||0,added:b=>b.firstSeen||0,progress:b=>b.progress??-1,status:b=>-rank[statusOf(b)]}[order];
- const items=state.books.filter(b=>filter==='all'||statusOf(b)===filter)
+ const term=query.trim().toLowerCase();
+ const items=state.books.filter(b=>(filter==='all'||statusOf(b)===filter)&&
+  [b.title,b.creator,b.isbn,b.publisher].some(v=>String(v||'').toLowerCase().includes(term)))
   .sort((a,b)=>score(b)-score(a)||recent(b)-recent(a));
  const filters=[['all','All books'],['reading','Reading'],['unread','Unread'],['done','Finished']];
  return `<section class="wr-shelf">
  <header><h3>WeRead Shelf.</h3><small>02 / ${state.books.length} ${provider||state.fullShelf?'Books':'Synced books'}</small></header>
  <p>上次同步　${synced(state.synced)} · 北京时间${!provider&&!state.fullShelf?' · 仅已确认书籍':''}</p>
+ <input id="wrSearch" aria-label="搜索微信读书书架" type="search" value="${esc(query)}" placeholder="搜索书名、作者、ISBN 或出版社">
  <div class="wr-tools"><div>${filters.map(([k,label])=>`<button data-wr="filter" data-value="${k}" aria-pressed="${filter===k}">${label}</button>`).join('')}</div>
  <select aria-label="书架排序" id="wrSort">${[['activity','最近动态'],['recent','最近阅读'],['added','最近加入（首次发现）'],['progress','阅读进度'],['status','完成状态']].map(([k,label])=>`<option value="${k}" ${order===k?'selected':''}>${label}</option>`).join('')}</select></div>
  ${order==='added'?'<p>按首次发现时间排序，历史加入时间未知。</p>':''}
  <div class="wr-grid ${expanded?'':'wr-preview'}">${items.slice(0,expanded?items.length:4).map(b=>`<button class="wr-tile" data-wr="book" data-book="${esc(b.bookId)}">
- <span class="wr-image">${thumb(b)||'<small>No cover</small>'}</span>
+ <span class="wr-image">${thumb(b)||'<small>点击补图</small>'}${choice(b)?.entryId?'<small class="wr-badge">Archived</small>':''}</span>
  <strong>${esc(b.title)}</strong><span>${esc(b.creator)}</span>
  <i>${b.progress==null?'待同步':b.progress+'%'}${statusOf(b)==='done'?'<small>已读完</small>':''}</i>
  ${b.progress==null?'':`<progress aria-label="阅读百分比" max="100" value="${b.progress}"></progress>`}</button>`).join('')||'<p>暂无符合条件的书籍。</p>'}</div>
- ${items.length>4?`<button class="wr-all" data-wr="expand" aria-expanded="${expanded}">${expanded?'SHOW LESS':'VIEW ALL BOOKS'}　/　${items.length}</button>`:''}</section>`;
+ ${state.books.length>0||expanded?`<button class="wr-all" data-wr="expand" aria-expanded="${expanded}">${expanded?'SHOW LESS':'VIEW ALL BOOKS'}　/　${items.length}</button>`:''}</section>`;
 }
 function shelfDetail(b){
- const decision=state.decisions.find(d=>d.bookId===b.bookId);
+ const decision=choice(b);
+ const webActions=(decision?.entryId?'<p>Archived</p>':button('add','Add to Archive'))+
+  (decision?.action==='link'?'':button('link','Link existing'))+
+  (webChoice(b)?button('reset','撤销网页决定'):'')+
+  '<p>只将关联决定保存至私人档案。书目由配对副本提供，不写回微信读书。</p>';
  const actions=decision?.action==='ignore'?button('restore','Restore'):decision?button('unlink','Remove link'):
   button('add','Add to Archive')+button('link','Link existing')+button('ignore','Ignore');
  show(`<section class="wr" data-book="${esc(b.bookId)}"><small>WeRead Shelf</small><h2>${esc(b.title)}</h2>
  <div class="wr-spread"><div class="wr-image">${thumb(b)}</div><div>${esc(b.creator)}
  <p>${[b.publisher,b.translator,b.isbn].filter(Boolean).map(esc).join(' · ')||'暂无版本信息'}</p>
  ${progress(b)}${statusOf(b)==='done'?'<p>已读完</p>':''}${reader(b)}</div></div>
- ${provider?actions:'<p>只读副本 · 请在电脑启动器中管理档案关联。</p>'}</section>`);
+ <input type="file" hidden id="wrFile" accept="image/*">
+ ${button('art','手动补图 · 仅此浏览器')} ${provider?actions:webActions}</section>`);
+ const file=$('#wrFile'),key=artKey(),session=art;
+ file.onchange=async()=>{
+  if(!file.files[0])return;
+  try{
+   const image=await prepareCover(file.files[0]);
+   if(!connected()||session!==art)return;
+   const next=new Map(art).set(b.bookId,image);
+   await device(key,[...next]);
+   if(session!==art||!connected())return;
+   art.set(b.bookId,image);
+   if(file.isConnected)shelfDetail(b);
+   paint();
+  }catch{alert('补图失败，请检查图片和浏览器空间。')}
+ };
 }
 function paint(){
  const settings=$('#wrSettings'),room=$('#wrRoom');
  if(settings){
   const live=connected();
   if(!provider){
-   settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?'Paired · Read only':'Web sync'}</small></header>
+   settings.innerHTML=`<h3>Integrations</h3><header><em>WeRead</em><small>${live?'Paired · Web sync':'Web sync'}</small></header>
     <p>${owner?'电脑和手机网页均可配对。刷新只读取加密副本，获取新进度需运行电脑启动器。':'请先登录与电脑相同的 YOIN 账号。'}</p>
     ${live?'<small>上次微信读书同步（北京时间）　'+synced(state.synced)+'</small>':''}
     ${phone?.ui(button)||''}`;
@@ -101,13 +152,29 @@ function paint(){
    <div class="wr-foot"><small>上次微信读书同步（北京时间）　${synced(state.synced)}</small>
     ${live?button('sync',busy?'Syncing…':'Sync now',busy||!state.enabled)+button('toggle',state.enabled?'Pause sync':'Resume sync',busy)+button('disconnect','Disconnect',busy):provider?.personal?button('connect','Connect locally',busy||!owner):button('room','Reading Room →')}</div>
    <div role="status">${esc(message)}</div>
-   ${provider.personal&&phone&&live?'<h4>Phone sync</h4><p>'+(state.fullShelf?'完整非私密书架':'仅已确认书籍')+' · 电脑和手机网页只读，密钥留在本机。</p>'+phone.ui(button):''}`;
+   ${provider.personal&&phone&&live?'<h4>Phone sync</h4><p>'+(state.fullShelf?'完整非私密书架':'仅已确认书籍')+' · 网页只读加密副本，密钥留在本机。</p>'+phone.ui(button):''}`;
  }
  if(room){
+  if(document.activeElement?.id==='wrSearch'&&connected()){
+   document.activeElement.addEventListener('blur',()=>setTimeout(()=>{
+    if(room.isConnected&&document.activeElement?.id!=='wrSearch'&&!$('#modal').open)paint();
+   },300),{once:true});
+   return;
+  }
   const m=model();
-
+  const offset=room.querySelector('.wr-preview')?.scrollLeft;
   const info=!provider&&connected()?`<p role="status">上次微信读书同步（北京时间） ${synced(state.synced)}<br>${esc(phone?.summary()||'')} · ${button('mobile-read','刷新副本')}</p>`:'';
   room.innerHTML=info+current(m.archive,m)+shelf()+'<div role="status">'+esc(message)+'</div><header><h3>The Collection</h3><small>'+(connected()?'03':'02')+' / Books</small></header>';
+  if(offset&&room.querySelector('.wr-preview'))room.querySelector('.wr-preview').scrollLeft=offset;
+  const search=room.querySelector('#wrSearch');
+  if(search)search.oninput=()=>{
+   query=search.value;expanded=true;
+   const template=document.createElement('template');
+   template.innerHTML=shelf();
+   room.querySelector('.wr-grid').replaceWith(template.content.querySelector('.wr-grid'));
+   room.querySelector('.wr-all')?.remove();
+   room.querySelector('.wr-shelf').append(template.content.querySelector('.wr-all'));
+  };
   const sort=room.querySelector('#wrSort');
   if(sort)sort.onchange=()=>{order=sort.value;paint()};
  }
@@ -125,6 +192,9 @@ function scheduleArt(){
  clearTimeout(artTimer);
  artTimer=setTimeout(()=>{
   if(busy||!connected()||!state.enabled)return;
+  if(document.activeElement?.id==='wrSearch'){
+   document.activeElement.addEventListener('blur',scheduleArt,{once:true});return;
+  }
   if((state.coverAttempts||[]).filter(t=>t>now()-900).length>=5)return;
   const needs=b=>!checkedArt.has(b.bookId)&&!(b.coverAttempt>now()-900)&&(!b.cover||failedArt.has(b.bookId));
   const added=new Set(state.decisions.filter(d=>d.action==='add').map(d=>d.bookId));
@@ -172,6 +242,7 @@ async function run(action,args={}){
  if(action==='cover'&&$('#modal').open)$('#modal').addEventListener('close',()=>{
   if(owner===account()&&['books','index','issues','calendar'].includes(view))render();
  },{once:true});
+ if(document.activeElement?.id==='wrSearch'&&action==='cover'){scheduleArt();return}
  if(!message&&['books','index','issues','calendar'].includes(view)&&!$('#modal').open){
   const y=scrollY;render();window.scrollTo(0,y);
  }
@@ -184,7 +255,13 @@ function mount(){
   failedArt.clear();checkedArt.clear();clearTimeout(artTimer);
   generation++;expanded=false;filter='all';order='activity';owner=account();state=empty();busy=false;message='';
   if($('#modal .wr'))closeModal();
-  const id=owner;
+  query='';art=new Map();
+  const id=owner,session=art;
+  if(id)device(artKey()).then(rows=>{
+   if(art!==session||!rows)return;
+   for(const [k,v] of rows)if(!art.has(k))art.set(k,v);
+   paint();
+  }).catch(()=>{});
   let active;
   phone=owner&&(provider?.personal||!provider)?active=mirror({
    owner:id,desktop:!!provider,account:()=>phone===active?account():'',current:()=>state,
@@ -217,13 +294,13 @@ function choose(b,action){
  show(`<section class="wr" data-book="${esc(b.bookId)}">${thumb(b)}<small>From WeRead</small><h2>${esc(b.title)}</h2>
   <p>${esc([b.creator,b.publisher,b.translator,b.isbn].filter(Boolean).join(' / '))}</p>
   ${progress(b)}
-  ${action==='link'?`<label>选择已有档案<select id="wrExisting"><option value="">请选择书籍</option>${options}</select></label><p>只关联进度，保留原有日期、评分、笔记与封面。</p>`:
+  ${action==='link'?`<label>选择已有档案<select id="wrExisting"><option value="">请选择书籍</option>${options}</select></label><p>${list.length?'只关联进度，保留原有日期、评分、笔记与封面。':'没有可关联的书籍，请先在正式档案中添加。'}</p>`:
   `<label>记录日期<input type="date" id="wrDate" value="${b.finish}"></label>
    <p>${b.finish?'已预填微信读书的读完日期。':'请指定记录日期，不会用同步日期作为读完日期。'}</p>
    ${matches.length?'<p>发现可能的重复作品，请先核对版本。</p>':''}`}
   ${button('confirm',action==='link'?'Confirm link':'Confirm import')} ${button('cancel','Cancel')}</section>`);
  $('#modal [data-wr=confirm]').onclick=()=>{
-  if(!connected()||!model().pending.some(x=>x.bookId===b.bookId))return;
+  if(!connected()||provider&&!model().pending.some(x=>x.bookId===b.bookId))return;
   const decision={bookId:b.bookId,action};
   if(action==='link'){
    if(!$('#wrExisting').value)return;
@@ -234,6 +311,7 @@ function choose(b,action){
    if(matches.length&&!confirm('已有相似档案，仍要作为新版本导入吗？'))return;
    decision.date=date;decision.entryId='wr-'+crypto.randomUUID();
   }
+  if(!provider)return saveChoice(b,decision);
   closeModal();void run('decide',decision);
  };
 }
@@ -254,8 +332,14 @@ document.addEventListener('click',event=>{
  if(a==='open')return detail(el.dataset.entry);
  if(a==='cancel')return closeModal();
  if(connected()){
-  if(a==='filter'){filter=el.dataset.value;expanded=false;paint();return}
-  if(a==='expand'){expanded=!expanded;paint();if(!expanded)$('#wrRoom .wr-shelf').scrollIntoView();return}
+  const selected=state.books.find(b=>b.bookId===el.closest('[data-book]')?.dataset.book);
+  if(a==='art')return $('#wrFile').click();
+  if(!provider&&selected){
+   if(a==='reset'&&confirm('撤销网页决定并恢复启动器中的关联？'))return saveChoice(selected,null);
+   if(a==='link'||a==='add'&&!choice(selected)?.entryId)return choose(selected,a);
+  }
+  if(a==='filter'){filter=el.dataset.value;paint();return}
+  if(a==='expand'){expanded=!expanded;query='';filter='all';paint();if(!expanded)$('#wrRoom .wr-shelf').scrollIntoView();return}
   if(a==='book'){
    const book=state.books.find(x=>x.bookId===el.dataset.book);
    if(book)shelfDetail(book);

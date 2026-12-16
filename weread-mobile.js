@@ -85,7 +85,7 @@ export async function exchange({owner,code,state,action,request}){
 }
 
 // Different origins (localhost and Pages), partitioned further by signed-in owner.
-function device(owner,value){
+export function device(owner,value){
  return new Promise((resolve,reject)=>{
   const op=indexedDB.open('yoin-private-reading',1);
   op.onupgradeneeded=()=>op.result.createObjectStore('devices');
@@ -98,6 +98,15 @@ function device(owner,value){
    tx.onabort=()=>{db.close();reject(tx.error)};
   };
  });
+}
+// Stable private references, never book titles or raw IDs in the archive.
+async function references(snapshot,code,owner){
+ const seed=await crypto.subtle.digest('SHA-256',encode('YOIN links/v1/'+owner+'/'+code));
+ const key=await crypto.subtle.importKey('raw',seed,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ await Promise.all(snapshot.books.map(async b=>{
+  b.ref=hex(new Uint8Array(await crypto.subtle.sign('HMAC',key,encode(b.bookId))));
+ }));
+ return snapshot;
 }
 export function mirror({owner,desktop,account,current,update}){
  let code='',status='',running=false,queued=false,stamp=0;
@@ -123,7 +132,7 @@ export function mirror({owner,desktop,account,current,update}){
      try{
       const box=await device(cacheKey);
       if(box&&valid()){
-       const saved=await unseal(box,code,owner);
+       const saved=await references(await unseal(box,code,owner),code,owner);
        if(!valid())return;
        cached=true;status='本机缓存 · 正在检查云端副本';update(saved);
       }
@@ -183,6 +192,7 @@ export function mirror({owner,desktop,account,current,update}){
     status='已核对云端副本 · '+result.books.length+' 本 · '+new Date().toLocaleString();
     try{await device(cacheKey,await seal(result,code,owner))}
     catch{status+=' · 本机缓存失败'}
+    await references(result,code,owner);
     if(valid())update(result);
    }
    if(action==='create')showCode();
