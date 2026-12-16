@@ -15,6 +15,7 @@ const stamp=s=>s?dayCN(s):'—';
 const synced=s=>s?stamp(s)+' '+new Date((s+28800)*1000).toISOString().slice(11,16):'—';
 const reader=b=>b.reader||b.deep?`<a rel="noreferrer noopener" target="_blank" href="${esc(b.reader||b.deep)}">${b.reader?'打开阅读':'查看详情'} ↗</a>`:'';
 function progress(b){
+ if(b.progress===null)return '<p>阅读进度待同步，可先添加或关联书籍。</p>';
  return `<div class="wr-progress"><em>${b.progress}<span>%</span></em>
  <progress max="100" value="${b.progress}" aria-label="阅读进度"></progress>
  <div>${esc(b.chapter)||'章节未提供'} · ${duration(b.duration)}</div>
@@ -23,7 +24,7 @@ function progress(b){
 function current(entries,m){
  const active=entries.filter(e=>{
   const b=m.linked.get(e.id);
-  return b?b.progress>0&&b.progress<100:e.cat==='books'&&e.status==='进行中';
+  return b?.progress!=null?b.progress>0&&b.progress<100:e.cat==='books'&&e.status==='进行中';
  }).sort((a,b)=>(m.linked.get(b.id)?.last||0)-(m.linked.get(a.id)?.last||0)||b.date.localeCompare(a.date));
  const result=active.map(e=>{
   const b=m.linked.get(e.id);
@@ -47,8 +48,8 @@ function pending(m){
   const matches=candidates(b,db.entries);
   return `<article data-book="${esc(b.bookId)}"><div><b>${esc(b.title)}</b>　${esc(b.creator)}
   <div>${esc([b.publisher,b.translator,b.isbn].filter(Boolean).join(' · '))}</div>
-  <small>${b.progress===null?'等待下一批进度':b.progress+'%'} · ${matches.length?'有 '+matches.length+' 条可能匹配的档案':'待确认'}</small></div>
-  <div>${button('add','Add to Archive',busy||b.progress===null)} ${button('link','Link existing',busy||b.progress===null)} ${button('ignore','Ignore',busy)}</div></article>`;
+  <small>${b.progress===null?'进度待同步，可先添加':b.progress+'%'} · ${matches.length?'有 '+matches.length+' 条可能匹配的档案':'待确认'}</small></div>
+  <div>${button('add','Add to Archive',busy)} ${button('link','Link existing',busy)} ${button('ignore','Ignore',busy)}</div></article>`;
  }).join('')||'<p>暂无待导入书籍。</p>'}
  ${m.ignored.map(b=>`<article data-book="${esc(b.bookId)}">${esc(b.title)} ${button('restore','Restore',busy)}</article>`).join('')}
  </details>`;

@@ -86,7 +86,7 @@ export function project(entries,books,decisions){
   if(d?.action==='link')entry=originals.get(d.entryId);
   if(d?.action==='add'&&/^wr-[a-f0-9-]+$/.test(d.entryId)&&/^\d{4}-\d{2}-\d{2}$/.test(d.date)){
    entry={cat:'books',id:d.entryId,title:book.title,creator:book.creator,cover:book.cover,
-    date:d.date,status:book.finish?'已完成':book.progress?'进行中':'想体验',rating:0,
+    date:d.date,status:book.finish?'已完成':book.progress===null?'进度待同步':book.progress?'进行中':'想体验',rating:0,
     isbn:book.isbn,manual:true,wrLocal:true};
   }
   if(!entry||used.has(entry.id)){pending.push(book);continue}

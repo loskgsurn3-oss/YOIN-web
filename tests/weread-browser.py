@@ -15,6 +15,7 @@ b=browser(wk)
 src=open('weread-provider.js').read()
 mock=src.replace('export default null;',"""let snapshot;
 const records=[{bookId:'w1',title:'A Long Journey',author:'A Writer',secret:0,readUpdateTime:17},{bookId:'w2',title:'测试作品二',author:'作家',secret:0,readUpdateTime:30}];
+records.push(...[3,4,5,6].map(i=>({bookId:"w"+i,title:"Pending "+i,secret:0,readUpdateTime:10-i})));
 export default createProvider({
 load:owner=>snapshot??={owner,connected:true,enabled:true,books:[],decisions:[]},
 save:x=>snapshot=x,
@@ -48,6 +49,10 @@ for w in ([320,390] if wk else [375,430,1280]):
  assert t.input_value('#wrDate')=='2024-02-29'
  click('[data-wr=confirm]');t.wait_for_function('weread.model().archive.length===2')
  assert ev("db.entries.length===1&&db.entries[0].notes==='save me'&&db.entries[0].rating===5")
+ openlist();click('[data-book=w6] [data-wr=add]')
+ assert '进度待同步' in t.inner_text('#modal') and 'null%' not in t.inner_text('#modal')
+ t.fill('#wrDate','2023-01-01');click('[data-wr=confirm]')
+ t.wait_for_function('weread.model().archive.length===3')
  ev("()=>{setPeriod(2024,2,29);go('calendar')}")
  assert '测试作品二' in t.inner_text('#daily')
  click('.daily-item');t.wait_for_selector('#modal .wr');click('[aria-label=关闭]')

@@ -20,7 +20,7 @@ export function createProvider(adapter,clock=()=>Math.floor(Date.now()/1000)){
     if(!state.books.some(b=>b.bookId===bookId)||!['add','link','ignore','restore'].includes(choice))throw Error('choice');
     const decisions=state.decisions.filter(d=>d.bookId!==bookId);
     if(choice==='link'||choice==='add'){
-     if(state.books.find(b=>b.bookId===bookId)?.progress===null||state.decisions.some(d=>d.bookId===bookId&&d.entryId))throw Error('unavailable');
+     if(state.decisions.some(d=>d.bookId===bookId&&d.entryId))throw Error('unavailable');
      if(!entryId||decisions.some(d=>d.entryId===entryId))throw Error('duplicate');
      if(choice==='add'&&(!/^wr-[a-f0-9-]+$/.test(entryId)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||
         new Date(date+'T00:00Z').toISOString().slice(0,10)!==date))throw Error('date');
@@ -37,7 +37,9 @@ export function createProvider(adapter,clock=()=>Math.floor(Date.now()/1000)){
    const ignored=new Set(start.decisions.filter(d=>d.action==='ignore').map(d=>d.bookId));
    const books=new Map(start.books.filter(b=>visible.has(b.bookId)).map(b=>[b.bookId,b]));
    for(const row of rows)if(!books.has(row.bookId))books.set(row.bookId,brief(row));
-   const changed=changes({books:rows.filter(x=>!ignored.has(x.bookId))},start.books);
+   const chosen=new Set(start.decisions.filter(d=>d.entryId).map(d=>d.bookId));
+   const changed=changes({books:rows.filter(x=>!ignored.has(x.bookId))},start.books,rows.length)
+    .sort((a,b)=>Number(chosen.has(b.bookId))-Number(chosen.has(a.bookId))).slice(0,5);
    for(const row of changed){
     const id=row.bookId;
     const progress=await adapter.progress(owner,id);
