@@ -41,7 +41,7 @@ function current(entries,m){
  ${!connected()?`<div class="wr-foot">${button('settings','WeRead · Integrations →')}</div>`:''}`;
 }
 function thumb(b){
- return b.cover?`<img class="wr-thumb" src="${esc(b.cover)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="this.remove()">`:'';
+ return b.cover?`<img class="wr-thumb" src="${esc(b.cover)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="window.weread.missingCover(this.closest('[data-book]').dataset.book,true);this.remove()">`:'';
 }
 function pending(m){
  const books=m.pending;
@@ -72,13 +72,19 @@ function paint(){
   const m=model();
   pendingOpen=room.querySelector('details')?.open??pendingOpen;
   room.innerHTML=current(m.archive,m)+pending(m)+'<div role="status">'+esc(message)+'</div><header><h3>The Collection</h3><small>02 / Books</small></header>';
-  if(pendingOpen&&room.querySelector('details'))room.querySelector('details').open=true;
+  const list=room.querySelector('details');
+  if(list){
+   list.ontoggle=()=>{if(list.open&&list.isConnected)scheduleArt()};
+   list.open=pendingOpen;
+  }
  }
 }
 const failedArt=new Set(),checkedArt=new Set();
 let artTimer;
-function missingCover(entryId){
- failedArt.add(entryId);
+function missingCover(id,thumbnail=false){
+ const bookId=thumbnail?id:state.decisions?.find(d=>d.entryId===id)?.bookId;
+ if(!bookId||failedArt.has(bookId))return;
+ failedArt.add(bookId);
  scheduleArt();
 }
 function scheduleArt(){
@@ -86,8 +92,11 @@ function scheduleArt(){
  clearTimeout(artTimer);
  artTimer=setTimeout(()=>{
   if(busy||!connected()||!state.enabled)return;
-  const book=state.books.find(b=>!checkedArt.has(b.bookId)&&state.decisions.some(d=>
-   d.action==='add'&&d.bookId===b.bookId&&(!b.cover||failedArt.has(d.entryId))));
+  if((state.coverAttempts||[]).filter(t=>t>now()-900).length>=5)return;
+  const needs=b=>!checkedArt.has(b.bookId)&&!(b.coverAttempt>now()-900)&&(!b.cover||failedArt.has(b.bookId));
+  const added=new Set(state.decisions.filter(d=>d.action==='add').map(d=>d.bookId));
+  const book=state.books.find(b=>added.has(b.bookId)&&needs(b))||
+   ($('#wrRoom .wr-pending')?.open&&model().pending.find(needs));
   if(!book)return;
   checkedArt.add(book.bookId);
   void run('cover',{bookId:book.bookId});
@@ -111,6 +120,7 @@ async function run(action,args={}){
    if(!b?.cover||previous.books.find(x=>x.bookId===args.bookId)?.cover===b.cover){
     scheduleArt();return;
    }
+   failedArt.delete(b.bookId);
    const section=$('#modal .wr[data-book]');
    if(b?.cover&&section?.dataset.book===b.bookId){
     const box=$('#modal .detail-spread .cover');

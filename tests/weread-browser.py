@@ -39,7 +39,10 @@ for w in ([320,390] if wk else [375,430,1280]):
  def click(s):t.locator(s).first.click()
  def openlist():
   if not ev("$('.wr-pending').open"):click('.wr-pending summary')
- openlist();click('[data-book=w1] [data-wr=link]')
+ openlist()
+ t.wait_for_function("document.querySelector('[data-book=w6] img')?.naturalWidth>0",timeout=5000)
+ assert ev("weread.model().pending.find(x=>x.bookId==='w6').progress===null")
+ click('[data-book=w1] [data-wr=link]')
  t.select_option('#wrExisting','0');click('[data-wr=confirm]')
  t.wait_for_selector('.wr-progress')
  assert ev("$('.wr-progress em').textContent==='46%'")

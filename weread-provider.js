@@ -29,18 +29,18 @@ export function createProvider(adapter,clock=()=>Math.floor(Date.now()/1000)){
     return await adapter.save({...state,decisions});
    }
    const time=clock();
-   // Independent, bounded metadata lookup for confirmed shelf items only.
+   // Independent, bounded metadata lookup for non-ignored shelf items only.
    if(action==='cover'){
     const id=args.bookId;
     const book=state.books.find(b=>b.bookId===id);
-    if(!state.enabled||!book||!state.decisions.some(d=>d.bookId===id&&d.action==='add'))throw Error('unavailable');
+    if(!state.enabled||!book||state.decisions.some(d=>d.bookId===id&&d.action!=='add'))throw Error('unavailable');
     if(book.coverAttempt>time-900)return state;
     const attempts=(state.coverAttempts||[]).filter(t=>t>time-900);
     if(attempts.length>=5)return state;
     const next=await adapter.save({...state,coverAttempts:[...attempts,time],
      books:state.books.map(b=>b===book?{...b,coverAttempt:time}:b)});
     const art=infoCover(id,await adapter.info(owner,id));
-    if(!art)return next;
+    if(!art||art===book.cover)return next;
     return await adapter.save({...next,books:next.books.map(b=>b.bookId===id?{...b,cover:art}:b)});
    }
    if(action!=='sync'||!syncDue(state,time,args.manual))throw Error('cooldown');

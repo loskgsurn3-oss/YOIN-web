@@ -110,3 +110,16 @@ test('cover-only refresh checks identity, preserves progress and bounds requests
  assert.equal(state.synced,undefined);
  assert.equal(normalize({...row,cover:'http://cdn.qpic.cn.example.org/a'},progress).cover,'');
 });
+test('pending cover lookup excludes ignored and unknown IDs without touching progress',async()=>{
+ let calls=0,state={owner:'a',enabled:true,connected:true,books:[{bookId:'pending',progress:null},{bookId:'ignored'}],decisions:[{bookId:'ignored',action:'ignore'}]};
+ const call=createProvider({load:()=>state,save:x=>state=x,info:async(_,bookId)=>{
+  calls++;return {bookId,cover:'https://res.weread.qq.com/cover',summary:'private'};
+ }});
+ for(const bookId of ['ignored','not-on-shelf'])await assert.rejects(call('cover',{bookId},'a'));
+ await call('cover',{bookId:'pending'},'a');
+ assert.equal(calls,1);
+ assert.equal(state.books[0].cover,'https://res.weread.qq.com/cover');
+ assert.equal(state.books[0].progress,null);
+ assert.equal(state.books[0].summary,undefined);
+ assert.equal(state.decisions.length,1);
+});
