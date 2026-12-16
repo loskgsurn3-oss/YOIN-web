@@ -45,3 +45,13 @@ test('a Chinese edition with no image outranks a foreign WeRead record, no bookI
  assert.equal(rankedBooks(rows,'金阁寺（三岛由纪夫）')[0],zh);
  assert.equal(sameEdition({isbn:'9780140328721',bookId:'a'},{isbn:'9780140328721',bookId:'b'}),false);
 });
+test('combined title author and ISBN; verified reports reject unknown and private records',()=>{
+ const row={来源:'WeRead',核验:'中文书名作者命中',书名:'金阁寺',作者:'三岛由纪夫',ISBN:'9780140328721',bookId:'test',封面:'https://evil.invalid/cover',notes:'private'};
+ const books=context.reportBooks({结果:[row,{...row,secret:1},{...row,核验:'未命中'},{...row,ISBN:'9780140328722'}]});
+ assert.equal(books.length,1);assert.equal(books[0].cover,'');assert.equal(books[0].notes,undefined);
+ for(const q of ['《金阁寺》三岛由纪夫 ISBN 9780140328721','金阁寺 三岛由纪夫 0-14-032872-6','金阁寺（三岛由纪夫）9780140328721']){
+  const {title,author,isbn}=context.catalogQuery(q);
+  assert.equal(title,'金阁寺');assert.equal(author,'三岛由纪夫');assert.equal(isbn,'9780140328721');
+  assert.equal(rankedBooks([{...books[0],isbn:'9787532763689'},books[0]],q)[0].isbn,isbn);
+ }
+});

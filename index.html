@@ -748,7 +748,7 @@ function cloudPath(){return '/rest/v1/yoin_entries?user_id=eq.'+encodeURICompone
 async function cloudRead(){const rows=await cloudRequest(cloudPath()+'&select=data,updated_at');return rows[0]||null}
 async function cloudPull(){if(!cloudSession)return cloudLogin();if(cloudBusy)return;cloudBusy=true;try{const row=await cloudRead();if(!row){cloudStatus('云端暂无档案，请先上传本地。');return}if(!Array.isArray(row.data?.entries))throw Error('云端档案格式错误');if(!confirm('下载将替换本地档案。请确认已导出备份，继续？'))return;db=row.data;localStorage.setItem('yoin-journal-v2',JSON.stringify(db));cloudVersion=row.updated_at;cloudReady=true;cloudDirty=false;syncMeta={user:cloudSession.user.id,version:cloudVersion,dirty:false};persistMeta();render();cloudStatus('已下载云端档案')}catch(e){cloudStatus(e.message);alert(e.message)}finally{cloudBusy=false}}
 async function cloudPush(manual=false){if(!cloudSession){if(manual)cloudLogin();return}if(cloudBusy){cloudDirty=true;return}cloudStatus('同步中…');if(!manual&&!cloudReady)return;cloudBusy=true;cloudDirty=false;try{const row=await cloudRead();if(row&&row.updated_at!==cloudVersion){if(!manual){cloudReady=false;alert('云端已有其他设备的更新。本地记录仍保留，请先导出备份并处理冲突。');return}if(!confirm('云端档案与当前版本不同。确认用本地档案覆盖云端？'))return}else if(manual&&!confirm('确认上传当前本地档案？'))return;const stamp=new Date().toISOString(),payload={data:JSON.parse(JSON.stringify(db)),updated_at:stamp};let result;if(row){result=await cloudRequest(cloudPath()+'&updated_at=eq.'+encodeURIComponent(row.updated_at),'PATCH',payload,'return=representation');if(!result?.length)throw Error('云端版本已变化，请先备份并重新同步')}else{result=await cloudRequest('/rest/v1/yoin_entries','POST',{...payload,user_id:cloudSession.user.id,id:'archive-v1'},'return=representation')}cloudVersion=result[0].updated_at;cloudReady=true;syncMeta={user:cloudSession.user.id,version:cloudVersion,dirty:cloudDirty};persistMeta();cloudStatus('已同步 · '+new Date(cloudVersion).toLocaleString());$('#notice').textContent='云端同步成功。'}catch(e){cloudReady=false;cloudStatus('同步失败：'+e.message);$('#notice').textContent='云端同步失败，本地记录仍保留。';if(manual)alert(e.message)}finally{cloudBusy=false;if(cloudDirty&&cloudReady)cloudPush()}}
-function cloudLogout(){if(cloudBusy)return;cloudSession=null;persistSession();cloudReady=false;cloudVersion=null;render();}
+function cloudLogout(){if(cloudBusy)return;fileCatalog=null;cloudSession=null;persistSession();cloudReady=false;cloudVersion=null;render();}
 
 // Days in Frames — dates here are local archive dates, independent of issue numbers.
 const frameMonths='January February March April May June July August September October November December'.split(' ');
@@ -1020,7 +1020,7 @@ function edit(id,chosen,recordDate,recommendation){
   <section class="lookup">
    <div class="bar"><span class="section-name">Find a work</span><select name="cat" aria-label="栏目">${options(cats.map(([code,en,cn])=>[code,cn]),initial.cat)}</select></div>
    <div id="finder"><div class="toolbar"><input id="lookupQuery" type="search" aria-label="搜索作品"><button type="button" id="findWork">Search</button></div>
-   <div id="lookupResults" class="muted" aria-live="polite"></div></div>
+   <div id="localReport" hidden><button class="link-action" type="button" onclick="this.nextElementSibling.click()">选择本机核验报告</button><input hidden type="file" accept=".json,application/json" oninput="event.stopPropagation()" onchange="event.stopPropagation();loadCatalogFile(this)"></div><div id="lookupResults" class="muted" aria-live="polite"></div></div>
   </section>
   <section>
    <div class="bar" style="margin-top:12px"><span class="section-name">Work overview</span><button class="link-action" type="button" id="changeWork">Change work</button></div>
@@ -1199,6 +1199,7 @@ function edit(id,chosen,recordDate,recommendation){
  }
  function category(){
   const c=f.cat.value;
+  $('#localReport').hidden=c!=='books'||!cloudSession||localCatalog;
   for(const k of bookFields)f[k].parentElement.hidden=c!=='books';
   f.runtime.parentElement.hidden=c!=='films';
   $('#credit').textContent=({books:'Author / 作者',films:'Director / 导演',music:'Artist / 艺人',games:'Studio / 开发者',stage:'Creator / 主创'})[c]||'Creator / 作者';
