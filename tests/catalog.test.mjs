@@ -29,3 +29,10 @@ test('a Chinese edition with no image outranks a foreign WeRead record, no bookI
  assert.equal(rankedBooks(rows,'金阁寺（三岛由纪夫）')[0],zh);
  assert.equal(sameEdition({isbn:'9780140328721',bookId:'a'},{isbn:'9780140328721',bookId:'b'}),false);
 });
+test('title, author and ISBN combined favor verified editions',()=>{
+ const q='《金阁寺》三岛由纪夫 ISBN 9780140328721';
+ const {title,author,isbn}=context.catalogQuery(q);
+ assert.equal(title,'金阁寺');assert.equal(author,'三岛由纪夫');assert.equal(isbn,'9780140328721');
+ const book={title,creator:author,isbn};
+ assert.equal(rankedBooks([{...book,isbn:'9787532763689'},book],q)[0],book);
+});

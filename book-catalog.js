@@ -24,9 +24,17 @@ function editionISBN(v){
  return /^97[89]\d{10}$/.test(n)&&sum(n,(v,i)=>v*(1+2*(i%2)))%10===0?n:'';
 }
 const bookNorm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]/gu,'');
+function catalogQuery(q){
+ const raw=q.normalize('NFKC').trim();
+ const m=raw.match(/(?:ISBN(?:-1[03])?[:：]?\s*)?((?:97[89][ -]?)?(?:\d[ -]?){9}[0-9X])(?!\d)/i);
+ const isbn=m?editionISBN(m[1]):'';
+ const rest=isbn?raw.replace(m[0],' ').replace(/^[,，\s]+|[,，\s]+$/g,'').trim():raw;
+ const [title,author]=queryParts(rest);
+ return {title,author,isbn};
+}
 function queryParts(q){
  const m=q.match(/^《([^》]+)》\s*(.*)$|^(.+?)[（(]([^()（）]+)[)）]$/);
- if(m)return [m[1]||m[3],m[2]||m[4]];
+ if(m)return [m[1]||m[3],m[2]||m[4]||''];
  const parts=q.split(/\s+/);
  return /[\u3400-\u9fff]/.test(q)&&parts.length===2?parts:[q,''];
 }
@@ -48,7 +56,7 @@ const aliasAuthors={
  'A Perfect Day to Be Alone':/aoyama|青山/i
 };
 function rankedBooks(rows,q){
- const [work,by]=queryParts(q).map(bookNorm),isbn=editionISBN(q),seen=new Set();
+ const parsed=catalogQuery(q),work=bookNorm(parsed.title),by=bookNorm(parsed.author),isbn=parsed.isbn,seen=new Set();
  const chinese=/[\u3400-\u9fff]/.test(q);
  const priority=['WeRead','Douban Books','Google Books','Open Library','Apple Books'];
  function score(x){
@@ -61,10 +69,13 @@ function rankedBooks(rows,q){
    t.startsWith(work)&&author?6:t.startsWith(work)?5:t.includes(work)?4:a.includes(work)?3:
    x.alias&&t===bookNorm(x.alias)?2:bookNorm([x.publisher,x.translator,x.isbn].join(' ')).includes(work)?1:0;
   const i=priority.findIndex(s=>x.source?.startsWith(s));
-  return match*100-(foreign?1000:0)+(chinese&&i>=0?10-i:0);
+  const identified=editionISBN(x.isbn);
+  const isbnWeight=isbn&&identified?(isbn===identified?3000:-3000):0;
+  return isbnWeight+match*100-(foreign?900:0)+(chinese&&i>=0?10-i:0);
  }
  return rows.filter(x=>{
   const k=[x.source,x.bookId||x.doubanId||x.link,x.title,x.creator,x.publisher,x.translator,x.isbn,x.published,x.year].join('|');
+  if(isbn&&!work&&editionISBN(x.isbn)&&editionISBN(x.isbn)!==isbn)return false;
   if(!x.title||seen.has(k))return false;
   if(x.alias&&(bookNorm(x.title)!==bookNorm(x.alias)||!aliasAuthors[x.alias]?.test(bookNorm(x.creator))))return false;
   if(chinese&&!x.alias&&x.source?.startsWith('Apple')&&!bookNorm(x.title).includes(work)&&!bookNorm(x.creator).includes(work)&&!isbn)return false;
@@ -75,10 +86,12 @@ async function lookupBooks(q,form,out,seq){
  const user=cloudSession?.user?.id;
  const current=()=>seq===lookupSeq&&$('#editor')===form&&$('#modal').open&&user===cloudSession?.user?.id;
  if(/wrk-|bearer\s|eyJ[\w-]+\./i.test(q)||q.length>120){out.textContent='请只输入书名、作者或 ISBN。';return}
+ const {title,author,isbn}=catalogQuery(q);
  const key=JSON.stringify([user,q]);
  let cached=bookCache.get(key);
  if(!cached||Date.now()-cached.time>45000){
-  const jobs=bookJobs(queryParts(q)[0]);
+  const jobs=bookJobs(title||isbn);
+  if(isbn&&title)jobs.push(doubanBooks(isbn),extraCatalog('books','isbn:'+isbn));
   if(catalogueEnabled())jobs.unshift(weReadCatalog({query:q}));
   cached={time:Date.now(),jobs};
   if(bookCache.size>=12)bookCache.delete(bookCache.keys().next().value);
@@ -108,6 +121,9 @@ async function lookupBooks(q,form,out,seq){
    }catch{warning='版本详情暂不可用，已保留搜索信息'}
   }
   if(!current())return;
+  if(isbn&&editionISBN(detail.isbn)!==isbn){
+   selecting=false;note.textContent='ISBN 不一致或未提供，未填入。请选择其他版本，或清除 ISBN 后重试。';return;
+  }
   lookupSeq++;
   const preferred=rows.find(r=>r.source==='WeRead'&&catalogArt(r.cover)&&sameEdition(detail,r));
   const verified=!detail.bookId||!x.isbn||!detail.isbn||sameEdition(x,detail);
