@@ -464,7 +464,11 @@ main>header{padding-block:5px}
 .read-fields small,.read-info{letter-spacing:normal;text-transform:none;font-size:13px;overflow-wrap:anywhere}
 #readQuick h3{overflow-wrap:anywhere}
 #readQuick button{width:100%}
-</style><link rel="stylesheet" href="./weread.css"><script type="module" src="./weread.js"></script><main><header><small>Independent cultural journal</small><nav id="nav" aria-label="Main"></nav><div class="mast-info"><small>Vol. 01 / 2027</small><button id="settingsLink" data-main="settings" aria-label="Settings" onclick="go('settings')">Settings</button></div></header><nav id="collections" aria-label="作品分类"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><input hidden type="file" id="import" accept=".json"></footer><p class="muted" id="notice"></p></main><dialog id="modal"></dialog><script defer src="./book-covers.js"></script><script type="module" src="./discovery.js"></script><script>
+#editor #lookupResults .lookup-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.book-sources{display:flex;gap:12px;flex-wrap:wrap;margin:5px 0 12px}
+#editor .book-sources button{border:0;border-bottom:2px solid transparent;font:13px Arial;background:white;color:#111;padding:10px 0}
+#editor .book-sources [aria-pressed=true]{border-color:#ed9bb6;font-weight:bold}
+</style><link rel="stylesheet" href="./weread.css"><script type="module" src="./weread.js"></script><main><header><small>Independent cultural journal</small><nav id="nav" aria-label="Main"></nav><div class="mast-info"><small>Vol. 01 / 2027</small><button id="settingsLink" data-main="settings" aria-label="Settings" onclick="go('settings')">Settings</button></div></header><nav id="collections" aria-label="作品分类"></nav><section id="page"></section><footer><small>YOIN / Edited by Tracy · 2027</small><input hidden type="file" id="import" accept=".json"></footer><p class="muted" id="notice"></p></main><dialog id="modal"></dialog><script src="./book-catalog.js"></script><script defer src="./book-covers.js"></script><script type="module" src="./discovery.js"></script><script>
 const cats=[['books','Reading Room','阅读室'],['films','Cinema','放映室'],['music','Listening Room','聆听室'],['games','Playground','游戏室'],['stage','On Stage','剧场'],['notes','Marginalia','随笔与摘抄']];const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let db={entries:[],issues:{},letter:''};try{let x=JSON.parse(localStorage.getItem('yoin-journal-v2'));if(x&&Array.isArray(x.entries))db=x}catch{}
 let lookupSeq=0;
 async function wikiFilms(q){
@@ -515,14 +519,14 @@ function missingBookArt(data){
  return data?`<book-fallback class="book-blank" role="img" aria-label="暂无封面" data-lookup="${esc(data)}">NO COVER</book-fallback>`:blankBook;
 }
 function bookImage(x,preview=false){
- const isbn=bookISBN(x.isbn);
+ const isbn=editionISBN(x.isbn);
  const backup=!x.wrLocal&&isbn?'https://covers.openlibrary.org/b/isbn/'+isbn+'-M.jpg?default=false':'';
  const url=/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?x.cover:backup;
  const lookup=x.cat==='books'&&x.title&&(x.creator||isbn)&&!/^data:/i.test(url)&&!x.manual
-  ?JSON.stringify({title:String(x.title).slice(0,140),creator:String(x.creator||'').slice(0,100),isbn,preview,link:x.link||'',failed:url,
+  ?JSON.stringify({publisher:x.publisher,translator:x.translator,year:x.year,title:String(x.title).slice(0,140),creator:String(x.creator||'').slice(0,100),isbn,preview,link:x.link||'',failed:url,
     publicBook:!!x.source||/^https?:\/\/(?:book\.douban\.com|openlibrary\.org|books\.google\.[a-z.]+|books\.apple\.com|itunes\.apple\.com)\//i.test(x.link||'')}):'';
  if(!url)return missingBookArt(lookup);
- return `<img class="${preview?'preview-cover':''}" loading="${preview?'eager':'lazy'}" referrerpolicy="no-referrer" src="${esc(url)}" ${x.wrLocal?'data-wr-art="'+esc(x.id)+'"':''} data-lookup="${esc(lookup)}" data-backup="${esc(backup===url?'':backup)}" alt="${esc(x.title)}" onerror="nextBookCover(this)">`;
+ return `<img class="${preview?'preview-cover':''}" loading="${preview?'eager':'lazy'}" referrerpolicy="no-referrer" src="${esc(url)}" ${x.wrLocal?'data-wr-art="'+esc(x.id)+'"':''} data-lookup="${esc(lookup)}" ${x.cat==='books'&&!x.manual&&!/^data:/.test(url)?'onload="if(this.naturalWidth<41||this.naturalHeight<61)nextBookCover(this)"':''} data-backup="${esc(backup===url?'':backup)}" alt="${esc(x.title)}" onerror="nextBookCover(this)">`;
 }
 function nextBookCover(img){
  if(img.dataset.wrArt)window.weread?.missingCover(img.dataset.wrArt);
@@ -532,13 +536,13 @@ function nextBookCover(img){
  }else img.outerHTML=missingBookArt(img.dataset.lookup);
 }
 const bookCache=new Map();
-const bookAliases={'涅朵奇卡':'Netochka Nezvanova','涅托奇卡':'Netochka Nezvanova',
+const bookAliases={'金阁寺':'The Temple of the Golden Pavilion','少年来了':'Human Acts','玻璃球游戏':'Das Glasperlenspiel','玻璃珠游戏':'Das Glasperlenspiel','企鹅的忧郁':'Death and the Penguin','性别打结':'The Gender Knot','涅朵奇卡':'Netochka Nezvanova','涅托奇卡':'Netochka Nezvanova',
  '涅朵奇卡·涅兹万诺娃':'Netochka Nezvanova','一个人的好天气':'A Perfect Day to Be Alone'};
 function bookJobs(q){
  const isbn=bookISBN(q)||q.split(/\s+/).map(bookISBN).find(Boolean);
  const term=isbn?'isbn:'+isbn:q;
  const jobs=[doubanBooks(bookISBN(q)||q),extraCatalog('books',term)];
- if(bookAliases[q])jobs.push(appleBooks(bookAliases[q],'US'));
+ if(bookAliases[q])jobs.push(appleBooks(bookAliases[q],bookAliases[q]==='Das Glasperlenspiel'?'DE':'US').then(batch=>batch.map(x=>({...x,alias:bookAliases[q]}))));
  for(const t of [term,bookAliases[q]].filter(Boolean)){
   jobs.push(catalogJSON('https://openlibrary.org/search.json?'+new URLSearchParams({
    q:t,limit:'15',fields:'key,title,author_name,cover_i,first_publish_year,editions,editions.key,editions.title,editions.cover_i,editions.isbn,editions.publisher,editions.publish_date'
@@ -551,79 +555,15 @@ function bookJobs(q){
     link:'https://openlibrary.org'+e.key,source:'Open Library',alias:t!==term?t:''};
   })));
  }
- for(const country of /[\u3400-\u9fff]/.test(q)?['CN','TW','HK','JP',...(bookAliases[q]?[]:['US'])]:['US','JP','TW'])jobs.push(appleBooks(isbn||q,country));
+ for(const country of /[\u3400-\u9fff]/.test(q)?['CN','TW','HK','JP']:['US','JP','TW'])jobs.push(appleBooks(isbn||q,country));
  return jobs;
-}
-function rankedBooks(rows,q){
- const norm=s=>String(s||'').toLowerCase().replace(/[《》\s-]/g,'');
- const tokens=q.split(/\s+/).map(norm).filter(Boolean),seen=new Set();
- const chinese=/[\u3400-\u9fff]/.test(q);
- function score(x){
-  const title=norm(x.title),meta=norm([x.creator,x.publisher,x.translator,x.year,x.isbn].join(' '));
-  return (title===norm(q)||tokens.includes(title)||bookISBN(q)&&bookISBN(q)===bookISBN(x.isbn)?500:0)
-   + tokens.reduce((n,t)=>n+(title.includes(t)?100:meta.includes(t)?80:0),0)
-   +(bookAliases[q]&&title===norm(bookAliases[q])?45:0)
-   +(chinese&&x.source==='Douban Books'?60:0);
- }
- return rows.filter(x=>{
-  const key=JSON.stringify([x.doubanId||x.link,x.title,x.creator,x.publisher,x.translator,x.published,x.year,x.isbn,x.cover]);
-  if(!x.title||seen.has(key))return false;
-  if(x.alias&&!norm(x.title).includes(norm(x.alias.replace(/^A /,''))))return false;
-  if(chinese&&x.source.startsWith('Apple Books')&&!score(x)&&!bookISBN(q))return false;
-  seen.add(key);return true;
- }).sort((a,b)=>score(b)-score(a)).slice(0,60);
-}
-async function lookupBooks(q,form,out,seq){
- const current=()=>seq===lookupSeq&&$('#editor')===form&&$('#modal').open;
- const key=JSON.stringify([!!cloudSession,cloudSession?.user?.id,q]);
- let cached=bookCache.get(key);
- if(!cached||Date.now()-cached.time>45000){
-  cached={time:Date.now(),jobs:bookJobs(q)};
-  if(bookCache.size>=12)bookCache.delete(bookCache.keys().next().value);
-  bookCache.set(key,cached);
- }
- const rows=[],grid=document.createElement('div'),buttons=new Map();
- grid.className='lookup-grid';
- await Promise.allSettled(cached.jobs.map(async job=>{
-  const batch=await job;
-  if(!current()||!batch.length)return;
-  window.rememberBookArt?.(batch);
-  rows.push(...batch);
-  const items=rankedBooks(rows,q);
-  if(!grid.isConnected)out.replaceChildren(grid);
-  items.forEach((x,i)=>{
-   let b=buttons.get(x);
-   if(!b){
-    b=document.createElement('button');b.type='button';
-    b.title=[x.title,x.creator,x.translator&&'译者 '+x.translator,x.publisher,x.published||x.year,x.isbn,x.source].filter(Boolean).join(' · ');
-    b.innerHTML=bookImage({...x,cat:'books'})+`<strong>${esc(x.title)}</strong><small>${esc(x.creator)}</small>`;
-    b.onclick=()=>{
-     if(!current())return;
-     lookupSeq++;
-     const img=b.querySelector('img');
-     const cover=img?.naturalWidth?img.src:x.cover;
-     for(const k of ['title','creator','cover','link','year','genre','runtime','language','description','publisher','translator','isbn','published']){
-      if(form.elements[k])form.elements[k].value=(k==='cover'?cover:x[k])||'';
-     }
-     form.previewCover(b.title,img?.dataset.recovered);
-    };
-    buttons.set(x,b);
-   }
-   if(grid.children[i]!==b)grid.insertBefore(b,grid.children[i]||null);
-  });
-  while(grid.children.length>items.length)grid.lastChild.remove();
- }));
- if(current()&&!grid.childElementCount){
-  bookCache.delete(key);
-  out.textContent='暂无可用结果，请尝试书名、作者、出版社或 ISBN，或手动上传封面。';
- }
 }
 async function lookupWork(){
  const form=$('#editor'),out=$('#lookupResults'),q=$('#lookupQuery').value.trim(),cat=form.elements.cat.value,seq=++lookupSeq;
  if(!q){out.textContent='请输入作品名称。';return}
  out.textContent='正在查找作品与封面…';
  try{
- if(cat==='books')return lookupBooks(q,form,out,seq);
+ if(cat==='books')return await lookupBooks(q,form,out,seq);
  let items=[];const extra=extraCatalog(cat,q).catch(()=>[]);
  try{if(cat==='films'||cat==='music'){
  const entity=cat==='music'?'album':'movie';
@@ -1164,7 +1104,7 @@ function edit(id,chosen,recordDate,recommendation){
       <label>Status / 状态<select name="status">${options(['想体验','进行中','已完成','搁置'].map(v=>[v,statusLabel(v)]),initial.status)}</select></label>
       ${field('date','Date / 记录日期',initial.date,'date')}
      </div>
-     <input name="rating" type="hidden" value="0">
+     <input type="hidden" name="bookId"><input name="rating" type="hidden" value="0">
      <div class="stars" role="group" aria-label="评分，再次点击取消">${[1,2,3,4,5].map(n=>`<button type="button" aria-label="${n} 星">☆</button>`).join('')}</div>
      <div class="hint" id="edition"></div>
     </div>
@@ -1198,6 +1138,7 @@ function edit(id,chosen,recordDate,recommendation){
  function values(){
   const a=Object.fromEntries(new FormData(form));
   a.cover=localImage||a.cover.trim();
+  if(a.cat!=='books')delete a.bookId;
   if(a.cat!=='books')for(const k of bookFields)if(!a[k]&&previous?.[k]===undefined)delete a[k];
   return a;
  }
@@ -1258,7 +1199,7 @@ function edit(id,chosen,recordDate,recommendation){
  art.addEventListener('bookart',e=>{
   const x=e.detail;
   if(closed||busy||reading||manualURL||localImage||f.cat.value!=='books'||x.title!==f.title.value||
-     x.creator!==f.creator.value||x.isbn!==bookISBN(f.isbn.value))return;
+     x.creator!==f.creator.value||x.isbn!==editionISBN(f.isbn.value))return;
   $('#coverHint').textContent=e.target.title;
   if(!previous||!f.cover.value||f.link.value!==previous.link){
    if(e.target.dataset.recovered==='local'){localImage=e.target.src;f.cover.value=''}
@@ -1269,7 +1210,7 @@ function edit(id,chosen,recordDate,recommendation){
  });
  function preview(){
   const cover=localImage||f.cover.value.trim();
-  art.innerHTML=bookImage({cover,cat:f.cat.value,link:f.link.value,creator:f.creator.value,manual:manualURL,title:f.title.value,isbn:f.cat.value==='books'&&!localImage?f.isbn.value:''},true);
+  art.innerHTML=bookImage({cover,cat:f.cat.value,link:f.link.value,creator:f.creator.value,manual:manualURL,publisher:f.publisher.value,translator:f.translator.value,year:f.year.value,title:f.title.value,isbn:f.cat.value==='books'&&!localImage?f.isbn.value:''},true);
   $('#pickCover').textContent=cover?'Replace':'Upload';
  }
  async function upload(image){
@@ -1335,9 +1276,9 @@ function edit(id,chosen,recordDate,recommendation){
   preview();
  }
  form.previewCover=(label,recovered)=>{
-  if(recovered==='local'){localImage=f.cover.value;f.cover.value=''}
+  if(!localImage&&recovered==='local'){localImage=f.cover.value;f.cover.value=''}
   manualURL=false;
-  $('#coverHint').textContent=recovered==='other'?'同一作品的其他版本封面':'Drop image · Ctrl / ⌘ V';
+  $('#coverHint').textContent='Drop image · Ctrl / ⌘ V';
   finder(false);preview();storeDraft();
   $('#edition').textContent=f.cat.value==='books'?label:'';
   body.scrollTop=0;
