@@ -40,13 +40,16 @@ function current(entries,m){
  ${result?`<div class="wr-works">${result}</div>`:`<p class="wr-empty">将书籍标为「进行中」，就会出现在这里。</p>`}
  ${!connected()?`<div class="wr-foot">${button('settings','WeRead · Integrations →')}</div>`:''}`;
 }
+function thumb(b){
+ return b.cover?`<img class="wr-thumb" src="${esc(b.cover)}" loading="lazy" referrerpolicy="no-referrer" alt="" onerror="this.remove()">`:'';
+}
 function pending(m){
  const books=m.pending;
  if(!connected())return '';
  return `<details class="wr-pending"><summary>From WeRead · Pending imports (${books.length})</summary>
  ${books.map(b=>{
   const matches=candidates(b,db.entries);
-  return `<article data-book="${esc(b.bookId)}"><div><b>${esc(b.title)}</b>　${esc(b.creator)}
+  return `<article data-book="${esc(b.bookId)}"><div>${thumb(b)}<b>${esc(b.title)}</b>　${esc(b.creator)}
   <div>${esc([b.publisher,b.translator,b.isbn].filter(Boolean).join(' · '))}</div>
   <small>${b.progress===null?'进度待同步，可先添加':b.progress+'%'} · ${matches.length?'有 '+matches.length+' 条可能匹配的档案':'待确认'}</small></div>
   <div>${button('add','Add to Archive',busy)} ${button('link','Link existing',busy)} ${button('ignore','Ignore',busy)}</div></article>`;
@@ -72,6 +75,24 @@ function paint(){
   if(pendingOpen&&room.querySelector('details'))room.querySelector('details').open=true;
  }
 }
+const failedArt=new Set(),checkedArt=new Set();
+let artTimer;
+function missingCover(entryId){
+ failedArt.add(entryId);
+ scheduleArt();
+}
+function scheduleArt(){
+ if(!provider?.personal||!connected()||!state.enabled)return;
+ clearTimeout(artTimer);
+ artTimer=setTimeout(()=>{
+  if(busy||!connected()||!state.enabled)return;
+  const book=state.books.find(b=>!checkedArt.has(b.bookId)&&state.decisions.some(d=>
+   d.action==='add'&&d.bookId===b.bookId&&(!b.cover||failedArt.has(d.entryId))));
+  if(!book)return;
+  checkedArt.add(book.bookId);
+  void run('cover',{bookId:book.bookId});
+ },350);
+}
 async function run(action,args={}){
  if(!provider||busy||!owner||owner!==account())return;
  if(action==='sync'&&!syncDue(state,now(),args.manual)){
@@ -80,25 +101,42 @@ async function run(action,args={}){
  const token=++generation;
  busy=true;message='';paint();
  try{
+  const previous=state;
   const next=await provider(action,args,owner);
   if(token!==generation||owner!==account())return;
   if(!next||next.owner!==owner||!Array.isArray(next.books)||!Array.isArray(next.decisions))throw Error();
   state=next;
+  if(action==='cover'){
+   const b=state.books.find(x=>x.bookId===args.bookId);
+   if(!b?.cover||previous.books.find(x=>x.bookId===args.bookId)?.cover===b.cover){
+    scheduleArt();return;
+   }
+   const section=$('#modal .wr[data-book]');
+   if(b?.cover&&section?.dataset.book===b.bookId){
+    const box=$('#modal .detail-spread .cover');
+    if(box)box.innerHTML=bookImage({...b,wrLocal:true,manual:true});
+   }
+  }
  }catch{
   if(token!==generation)return;
   if(action==='sync')state={...state,attempt:now()};
-  message='操作未完成，已保留上次成功的数据。';
+  if(action!=='cover')message='操作未完成，已保留上次成功的数据。';
  }finally{
   if(token===generation){busy=false;paint()}
  }
  if(token!==generation||owner!==account())return;
+ if(action==='cover'&&$('#modal').open)$('#modal').addEventListener('close',()=>{
+  if(owner===account()&&['books','index','issues','calendar'].includes(view))render();
+ },{once:true});
  if(!message&&['books','index','issues','calendar'].includes(view)&&!$('#modal').open){
   const y=scrollY;render();window.scrollTo(0,y);
  }
+ scheduleArt();
  if(['load','connect'].includes(action)&&connected()&&syncDue(state,now()))void run('sync');
 }
 function mount(){
  if(owner!==account()){
+  failedArt.clear();checkedArt.clear();clearTimeout(artTimer);
   generation++;pendingOpen=false;owner=account();state=empty();busy=false;message='';
   if($('#modal .wr'))closeModal();
   if(owner&&provider)void run('load');
@@ -111,7 +149,7 @@ function choose(b,action){
  const matches=candidates(b,existing);
  const list=[...matches,...existing.filter(e=>!matches.includes(e))];
  const options=list.map((e,i)=>`<option value="${i}">${matches.includes(e)?'★ ':''}${esc([e.title,e.creator,e.publisher,e.year,e.isbn,e.date].filter(Boolean).join(' / '))}</option>`).join('');
- show(`<section class="wr" data-book="${esc(b.bookId)}"><small>From WeRead</small><h2>${esc(b.title)}</h2>
+ show(`<section class="wr" data-book="${esc(b.bookId)}">${thumb(b)}<small>From WeRead</small><h2>${esc(b.title)}</h2>
   <p>${esc([b.creator,b.publisher,b.translator,b.isbn].filter(Boolean).join(' / '))}</p>
   ${progress(b)}
   ${action==='link'?`<label>选择已有档案<select id="wrExisting"><option value="">请选择书籍</option>${options}</select></label><p>只关联进度，保留原有日期、评分、笔记与封面。</p>`:
@@ -161,6 +199,6 @@ document.addEventListener('click',event=>{
  if(a==='unlink'&&confirm('移除关联并返回待导入列表？原有档案不变。')){closeModal();void run('decide',{bookId,action:'restore'})}
  if(['ignore','restore'].includes(a))void run('decide',{bookId,action:a});
 });
-window.weread={model,mount,detailBlock};
+window.weread={missingCover,model,mount,detailBlock};
 window.addEventListener('focus',()=>{if(owner!==account())mount();if(connected()&&syncDue(state,now()))void run('sync')});
 mount();

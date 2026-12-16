@@ -507,15 +507,16 @@ function missingBookArt(data){
 }
 function bookImage(x,preview=false){
  const isbn=bookISBN(x.isbn);
- const backup=isbn?'https://covers.openlibrary.org/b/isbn/'+isbn+'-M.jpg?default=false':'';
+ const backup=!x.wrLocal&&isbn?'https://covers.openlibrary.org/b/isbn/'+isbn+'-M.jpg?default=false':'';
  const url=/^(https?:\/\/|data:image\/(png|jpeg|webp|gif);base64,)/i.test(x.cover||'')?x.cover:backup;
  const lookup=x.cat==='books'&&x.title&&(x.creator||isbn)&&!/^data:/i.test(url)&&!x.manual
   ?JSON.stringify({title:String(x.title).slice(0,140),creator:String(x.creator||'').slice(0,100),isbn,preview,link:x.link||'',failed:url,
     publicBook:!!x.source||/^https?:\/\/(?:book\.douban\.com|openlibrary\.org|books\.google\.[a-z.]+|books\.apple\.com|itunes\.apple\.com)\//i.test(x.link||'')}):'';
  if(!url)return missingBookArt(lookup);
- return `<img class="${preview?'preview-cover':''}" loading="${preview?'eager':'lazy'}" referrerpolicy="no-referrer" src="${esc(url)}" data-lookup="${esc(lookup)}" data-backup="${esc(backup===url?'':backup)}" alt="${esc(x.title)}" onerror="nextBookCover(this)">`;
+ return `<img class="${preview?'preview-cover':''}" loading="${preview?'eager':'lazy'}" referrerpolicy="no-referrer" src="${esc(url)}" ${x.wrLocal?'data-wr-art="'+esc(x.id)+'"':''} data-lookup="${esc(lookup)}" data-backup="${esc(backup===url?'':backup)}" alt="${esc(x.title)}" onerror="nextBookCover(this)">`;
 }
 function nextBookCover(img){
+ if(img.dataset.wrArt)window.weread?.missingCover(img.dataset.wrArt);
  if(img.dataset.backup){
   img.src=img.dataset.backup;
   img.dataset.backup='';

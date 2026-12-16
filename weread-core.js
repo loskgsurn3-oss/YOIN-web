@@ -29,11 +29,16 @@ export function candidates(book,entries){
 }
 function official(v,image=false){
  try{
-  const u=new URL(v);
+  const u=new URL(image&&typeof v==='string'&&v.startsWith('//')?'https:'+v:v);
+  if(image&&u.protocol==='http:'&&!u.port)u.protocol='https:';
   const domains=image?/^(?:[\w-]+\.)*(?:qpic\.cn|weread\.qq\.com|qlogo\.cn)$/:/^(?:[\w-]+\.)*weread\.qq\.com$/;
-  if(u.protocol==='https:'&&domains.test(u.hostname)&&!u.username&&!u.password&&!u.port)return u.href;
+  const allowed=domains.test(u.hostname)||(image&&u.hostname==='wfqqreader-1252317822.picgz.myqcloud.com'&&u.pathname.startsWith('/cover/'));
+  if(u.protocol==='https:'&&allowed&&!u.username&&!u.password&&!u.port)return u.href;
  }catch{}
  return '';
+}
+export function infoCover(id,info){
+ return info?.bookId===id&&!info.errcode?official(info.cover,true):'';
 }
 export function shelfRows(shelf){
  if(!Array.isArray(shelf?.books)||shelf.errcode)throw Error('shelf');
@@ -67,7 +72,7 @@ export function normalize(row,progress,info={},directory={},now=Math.floor(Date.
  const finish=p.progress===100?timestamp(p.finishTime,now):null;
  return {bookId:id,title:text(row.title),creator:text(row.author)||text(info.author),
   isbn:isbn(info.isbn),publisher:text(info.publisher),translator:text(info.translator),
-  cover:official(row.cover,true)||official(info.cover,true),
+  cover:infoCover(id,info)||official(row.cover,true),
   reader:official(row.readerLink)||official(info.readerLink),deep:official(row.deepLink)||official(info.deepLink),
   progress:p.progress,chapter:text(chapter?.title),
   // Some gateway responses report zero recorded seconds even for active readers.

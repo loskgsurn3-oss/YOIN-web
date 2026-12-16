@@ -89,3 +89,24 @@ test('gateway reading time survives zero recorded seconds without double countin
  assert.equal(read(0,0).duration,0);
  assert.equal(read(undefined,undefined).duration,null);
 });
+test('cover-only refresh checks identity, preserves progress and bounds requests',async()=>{
+ let time=123456,calls=0;
+ let state={owner:'a',connected:true,enabled:true,books:[{bookId:'id',cover:'',progress:null}],decisions:[{bookId:'id',action:'add',entryId:'wr-1',date:'2024-01-01'}]};
+ const call=createProvider({load:()=>state,save:s=>state=s,info:async()=>{
+  calls++;
+  if(calls===1)return {bookId:'other',cover:'https://res.weread.qq.com/a'};
+  if(calls===2)return {bookId:'id',cover:'//res.weread.qq.com/a'};
+  throw Error('offline');
+ }},()=>time);
+ const run=()=>call('cover',{bookId:'id'},'a');
+ await run();await run();
+ assert.equal(calls,1);
+ assert.equal(state.books[0].cover,'');
+ time+=901;await run();
+ assert.equal(state.books[0].cover,'https://res.weread.qq.com/a');
+ time+=901;await assert.rejects(run());
+ assert.equal(state.books[0].cover,'https://res.weread.qq.com/a');
+ assert.equal(state.books[0].progress,null);
+ assert.equal(state.synced,undefined);
+ assert.equal(normalize({...row,cover:'http://cdn.qpic.cn.example.org/a'},progress).cover,'');
+});
