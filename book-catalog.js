@@ -31,6 +31,7 @@ function queryParts(q){
  return /[\u3400-\u9fff]/.test(q)&&parts.length===2?parts:[q,''];
 }
 function sameEdition(a,b){
+ if(a.bookId&&b.bookId&&a.bookId!==b.bookId)return false;
  const isbn=editionISBN(a.isbn);
  return !!isbn&&isbn===editionISBN(b.isbn)&&['publisher','translator','year'].every(k=>!a[k]||!b[k]||bookNorm(a[k])===bookNorm(b[k]));
 }
@@ -53,17 +54,20 @@ function rankedBooks(rows,q){
  function score(x){
   const t=bookNorm(x.title),a=bookNorm(String(x.creator||'').replace(/^\s*[【[(（][^】\])）]{1,12}[】\])）]/,'').replace(/著$/,''));
   const title=t===work||t===bookNorm(q),author=by&&a===by;
-  const match=isbn&&isbn===editionISBN(x.isbn)?10:title&&author?9:title&&by&&a.includes(by)?8:title?7:
+  const edition=bookNorm(String(x.title).split(/[（(【:：]/)[0])===work;
+  const authorMatch=by&&a&&(a.includes(by)||by.endsWith(a)&&a.length>=2);
+  const foreign=chinese&&(!/[一-鿿]/.test(t)||/^(en|de|ru|fr|ko|ja)(-|$)/i.test(x.language||'')||/英文版|英語版|外文版|英语版|日文版|韩文版|原版英文/.test(t));
+  const match=isbn&&isbn===editionISBN(x.isbn)?10:title&&author?9:(title||edition)&&authorMatch?8:title?7:
    t.startsWith(work)&&author?6:t.startsWith(work)?5:t.includes(work)?4:a.includes(work)?3:
    x.alias&&t===bookNorm(x.alias)?2:bookNorm([x.publisher,x.translator,x.isbn].join(' ')).includes(work)?1:0;
   const i=priority.findIndex(s=>x.source?.startsWith(s));
-  return match*100+(chinese&&i>=0?10-i:0);
+  return match*100-(foreign?1000:0)+(chinese&&i>=0?10-i:0);
  }
  return rows.filter(x=>{
   const k=[x.source,x.bookId||x.doubanId||x.link,x.title,x.creator,x.publisher,x.translator,x.isbn,x.published,x.year].join('|');
   if(!x.title||seen.has(k))return false;
   if(x.alias&&(bookNorm(x.title)!==bookNorm(x.alias)||!aliasAuthors[x.alias]?.test(bookNorm(x.creator))))return false;
-  if(chinese&&score(x)<100&&x.source?.startsWith('Apple'))return false;
+  if(chinese&&!x.alias&&x.source?.startsWith('Apple')&&!bookNorm(x.title).includes(work)&&!bookNorm(x.creator).includes(work)&&!isbn)return false;
   seen.add(k);return true;
  }).sort((a,b)=>score(b)-score(a)).slice(0,60);
 }
@@ -86,7 +90,7 @@ async function lookupBooks(q,form,out,seq){
  nav.className='book-sources';grid.className='lookup-grid';note.setAttribute('role','status');
  out.replaceChildren(nav,note,grid);
  const group=x=>x.source==='WeRead'?'WeRead':x.source==='Douban Books'?'Douban':'Other';
- for(const name of ['All','WeRead','Douban','Other']){
+ for(const name of ['All',...(catalogueEnabled()?['WeRead']:[]),'Douban','Other']){
   const btn=document.createElement('button');btn.type='button';btn.textContent=name;
   btn.onclick=()=>{filter=name;draw()};nav.append(btn);
  }
@@ -106,7 +110,8 @@ async function lookupBooks(q,form,out,seq){
   if(!current())return;
   lookupSeq++;
   const preferred=rows.find(r=>r.source==='WeRead'&&catalogArt(r.cover)&&sameEdition(detail,r));
-  const cover=img?.naturalWidth>40?img.src:catalogArt(detail.cover)||catalogArt(preferred?.cover);
+  const verified=!detail.bookId||!x.isbn||!detail.isbn||sameEdition(x,detail);
+  const cover=verified&&img?.naturalWidth>40?img.src:catalogArt(detail.cover)||catalogArt(preferred?.cover);
 
   for(const k of ['title','creator','cover','link','year','genre','runtime','language','description','publisher','translator','isbn','published','bookId']){
    if(form.elements[k])form.elements[k].value=(k==='cover'?cover:detail[k])||'';

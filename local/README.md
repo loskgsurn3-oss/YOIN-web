@@ -31,3 +31,6 @@
 ## Phone sync
 
 使用同一私人电脑、同一浏览器普通窗口与同一 YOIN 账号。Settings → Integrations → Phone sync → Enable phone sync，阅读提示后确认。在手机的正式网站或常用 PWA 中登录同一账号，Settings → Integrations → Pair with computer，输入电脑显示的配对码。不要将配对码、密钥或含有它们的截图发给别人。手机无需微信读书密钥。详见 [同步说明](../WEREAD.md)。
+
+## 第二阶段 · 中文版本核验
+使用原来的 Windows 用户、浏览器和地址，先关闭旧服务。打开 Start YOIN Console.cmd 后在本机网页用同一 YOIN 账号登录。已有微信读书密钥和配对保留。在 Settings 点击「核验六本书」，按顺序查询六个书名，只有初步匹配的结果才查询详情。每次调用间隔至少 2.2 秒，遇到请求失败即停止。请勿同时搜索。下载 YOIN-editions.json 供本人核对，报告留在本机，不自动上传。封面成功只表示该浏览器能解码图片。中文书名与作者命中不代表已核实纸质版，需用具体纸书的 ISBN、译者、出版信息逐项核对。

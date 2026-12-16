@@ -39,3 +39,9 @@ test('official book groups, request constraints and detail identity',async()=>{
  now+=1200;await assert.rejects(call({bookId:'2'}));
  await assert.rejects(call({query:'wrk-abc'}));
 });
+test('a Chinese edition with no image outranks a foreign WeRead record, no bookId crossover',()=>{
+ const zh={title:'金阁寺（典藏版）',creator:'[日]三岛由纪夫',source:'Douban Books'};
+ const rows=[{...zh,title:'金阁寺',source:'WeRead',language:'en',cover:'https://x/cover'},zh];
+ assert.equal(rankedBooks(rows,'金阁寺（三岛由纪夫）')[0],zh);
+ assert.equal(sameEdition({isbn:'9780140328721',bookId:'a'},{isbn:'9780140328721',bookId:'b'}),false);
+});

@@ -14,8 +14,8 @@ with sync_playwright() as p:
   t.evaluate("""()=>{edit(null,'books');bookJobs=()=>[Promise.resolve([{title:'金阁寺导读',source:'Douban Books'},{title:'金阁寺',creator:'三岛由纪夫',source:'Google Books'}])]}""")
   t.fill('#lookupQuery','金阁寺')
   t.click('#findWork')
-  t.click('.book-sources button:text("WeRead")')
-  assert '尚未启用' in t.inner_text('#lookupResults')
+  t.wait_for_selector('.book-sources')
+  assert t.locator('.book-sources button:text("WeRead")').count()==0
   assert t.evaluate("typeof hostedCatalog!=='undefined'&&!hostedCatalog")
   t.route('**/book-catalog.js',lambda r:r.fulfill(body=open('book-catalog.js').read().replace('const hostedCatalog=false','const hostedCatalog=true'),content_type='text/javascript'))
   t.reload()

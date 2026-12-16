@@ -9,7 +9,10 @@ function url(s,image=false){
  return '';
 }
 function edition(b){
- const published=typeof b.publishTime==='number'&&b.publishTime>0&&b.publishTime<1e11?new Date(b.publishTime*1000).toISOString().slice(0,10):clean(b.publishTime);
+ const raw=String(b.publishTime??'').trim();
+ const published=/^\d{9,10}$/.test(raw)||/^\d{13}$/.test(raw)?
+  new Date(Number(raw)*(raw.length===13?1:1000)+28800000).toISOString().slice(0,10):
+  /^\d{4}(?:$|年|[-./])/.test(raw)?raw:'';
  return {source:'WeRead',bookId:clean(b.bookId),title:clean(b.title),creator:clean(b.author),cover:url(b.cover,true),
   link:url(b.readerLink)||url(b.deepLink),description:clean(b.intro),publisher:clean(b.publisher),
   translator:clean(b.translator),isbn:clean(b.isbn),published,year:published.match(/\d{4}/)?.[0]||''};
