@@ -15,7 +15,7 @@
   try{
    const u=new URL(url);
    return !!catalogArt(url)&&u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&
-    /^(cdn\.weread\.qq\.com|wfqqreader-1252317822\.image\.myqcloud\.com|covers\.openlibrary\.org|books\.google\.com|is\d+(-ssl)?\.mzstatic\.com)$/.test(u.hostname);
+    /^(img\d*\.doubanio\.com|cdn\.weread\.qq\.com|wfqqreader-1252317822\.image\.myqcloud\.com|covers\.openlibrary\.org|books\.google\.com|is\d+(-ssl)?\.mzstatic\.com)$/.test(u.hostname);
   }catch{return false}
  }
  const requests=new Map();
@@ -77,6 +77,15 @@
   }catch{}
   return result;
  }
+ function subject(link){
+  return /^https:\/\/book\.douban\.com\/subject\/(\d+)\/?(?:[?#].*)?$/.exec(link||'')?.[1];
+ }
+ function sameSubject(x,r){
+  if(!subject(x.link)||subject(x.link)!==subject(r.link)||norm(x.title)!==norm(r.title))return false;
+  if(!author(x.creator)||author(x.creator)!==author(r.creator))return false;
+  if(x.isbn&&r.isbn&&!sameEdition(x,r))return false;
+  return ['year','publisher','translator'].every(k=>!x[k]||!r[k]||norm(x[k])===norm(r[k]));
+ }
  async function find(x){
   const seen=new Set([x.failed]);
   async function choose(rows){
@@ -86,11 +95,18 @@
     if(await usable(r.cover))return {url:r.cover};
    }
   }
+  if(x.discovery&&subject(x.link)&&typeof doubanBooks==='function'){
+   const rows=await doubanBooks(x.title).catch(()=>[]);
+   for(const r of rows){
+    if(!sameSubject(x,r)||seen.has(r.cover)||!valid(r.cover))continue;
+    if(await usable(r.cover))return {url:r.cover,other:'subject'};
+   }
+  }
   if(!editionISBN(x.isbn))return;
   return await choose(pool.values())||await choose(await google(x).catch(()=>[]));
  }
  function lookup(x,node){
-  const key=JSON.stringify([norm(x.title),author(x.creator),x.isbn,x.publisher,x.translator,x.year,x.failed]);
+  const key=JSON.stringify([norm(x.title),author(x.creator),x.isbn,x.publisher,x.translator,x.year,x.failed,subject(x.link),!!x.discovery]);
   const hit=cache.get(key);
   if(hit&&hit.until>Date.now())return Promise.resolve(hit.value);
   if(pending.has(key)){
@@ -103,7 +119,7 @@
    try{
     if(![...nodes].some(el=>el.isConnected))return;
     value=await cachedFind(x,key);
-    cache.set(key,{value,until:Date.now()+(value?3600000:60000)});
+    if(value)cache.set(key,{value,until:Date.now()+3600000});
     if(cache.size>120)cache.delete(cache.keys().next().value);
    }catch{ /* Leave the placeholder when a catalogue is unavailable. */ }finally{pending.delete(key);resolve(value)}
   }));
@@ -122,17 +138,19 @@
   async recover(){
    const x=JSON.parse(this.dataset.lookup);
    const uploaded=db.entries.find(r=>r.cat==='books'&&/^data:image\/(png|jpeg|webp|gif);base64,/i.test(r.cover)&&
-    ((sameEdition(x,r))||(!x.isbn&&!r.isbn&&x.link&&x.link===r.link&&norm(x.title)===norm(r.title)&&author(x.creator)===author(r.creator))));
+    ((sameEdition(x,r))||(x.discovery&&sameSubject(x,r))||(!x.isbn&&!r.isbn&&x.link&&x.link===r.link&&norm(x.title)===norm(r.title)&&author(x.creator)===author(r.creator))));
    // Don't export the title of a private, manually written entry with no book source.
-   if(!uploaded&&!editionISBN(x.isbn))return;
-   const result=uploaded?{url:uploaded.cover,local:true}:await lookup(x,this);
+   const saved=x.discovery&&db.entries.find(r=>r.cat==='books'&&valid(r.cover)&&r.cover!==x.failed&&
+    (sameSubject(x,r)||sameEdition(x,r)));
+   if(!saved&&!uploaded&&!editionISBN(x.isbn)&&!(x.discovery&&subject(x.link)))return;
+   const result=uploaded?{url:uploaded.cover,local:true}:saved&&await usable(saved.cover)?{url:saved.cover,other:'archive'}:await lookup(x,this);
    if(!result||!this.isConnected)return;
    const img=new Image();
    img.referrerPolicy='no-referrer';
    img.alt=x.title;
    if(x.preview)img.className='preview-cover';
-   img.title=result.local?'已上传的封面':'ISBN 匹配封面';
-   img.dataset.recovered=result.local?'local':'isbn';
+   img.title=result.local?'已上传的封面':result.other==='subject'?'同一豆瓣版本封面':'ISBN 匹配封面';
+   img.dataset.recovered=result.local?'local':result.other||'isbn';
    img.onload=()=>{
     if(!this.isConnected)return;
     this.replaceWith(img);

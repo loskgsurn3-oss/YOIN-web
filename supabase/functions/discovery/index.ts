@@ -44,7 +44,7 @@ Deno.serve(async req=>{
   if(action==='generate'&&!env('YOIN_AI_USER_IDS').split(',').map(id=>id.trim()).includes(uid))return reply({error:'offline'},403);
   if(action==='generate'&&(env('YOIN_AI_ENABLED')!=='true'||!cfg.deepseek||!cfg.tmdb||!cfg.contact))return reply({error:'offline'},503);
   const [row]=await read(path+'data,updated_at',anon,auth);
-  const entries=row?.data?.entries?.filter((x:{title?:string})=>x?.title);
+  const entries=row?.data?.entries?.filter((x:{title?:string,cat?:string})=>x?.title&&['books','films','music','stage'].includes(x.cat||''));
   if(!entries?.length)throw Error('empty');
   const state=await rpc(action==='generate'?'claim':'state',{auto:input.auto===true});
   ticket=state.ticket;

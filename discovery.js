@@ -14,11 +14,21 @@ const btn=(action,text,value='',disabled=false)=>`<button type="button" data-dis
 const cover=x=>`<div class="pick-art ${x.cat==='music'?'square':''}">${bookImage({...x,source:'Discovery',cover:safeUrl(x.cover)?x.cover:''})}</div>`;
 function match(x){return db.entries.find(a=>sameWork(a,x))}
 function feedbackFor(e,x){return state.feedback.find(f=>f.week===e.week&&f.cat===x.cat)?.choice}
+const priorFeedback=new Map();
+function actions(e,x){
+ const existing=match(x),response=feedbackFor(e,x),key=e.week+'|'+x.cat;
+ const disabled=!!busy||!online;
+ const undo=priorFeedback.get(key);
+ return `<div class="pick-actions">
+    ${existing?btn('entry',existing.status==='想体验'?'● In Wishlist':'In Archive',existing.id):btn('wish','● Wishlist',key,!!busy)}
+    ${btn('seen',(response==='seen'?'✓ ':'')+'Already experienced',key,disabled||response==='seen')}
+    ${btn('skip',(response==='skip'?'✓ ':'')+'Not for me',key,disabled||response==='skip')}
+    ${response?btn('undo',undo?.to===response&&undo.from?'撤销上次更改':'撤销反馈',key,disabled):''}
+   </div>`;
+}
 function edition(e){
  return `<div class="edition"><small>${issueName(e)}</small><h4>${esc(e.theme)}</h4>
  <div class="pick-columns">${e.picks.map(x=>{
-  const existing=match(x),response=feedbackFor(e,x),key=e.week+'|'+x.cat;
-  const disabled=!!busy||!online;
   return `<article class="pick">
    <div><small>${kinds[x.cat]}</small>${cover(x)}</div>
    <div class="pick-copy"><h5>${esc(x.title)}</h5>
@@ -26,12 +36,7 @@ function edition(e){
    <div>${esc(x.creator)} · ${esc(x.year)}</div>
    <p>${esc(x.summary)}</p><a href="${safeUrl(x.link)}" target="_blank" rel="noreferrer noopener">Source ↗</a>
    <details><summary>Why this pick?</summary><p>${esc(x.reason)}</p></details></div>
-   <div class="pick-actions">
-    ${existing?btn('entry',existing.status==='想体验'?'● In Wishlist':'In Archive',existing.id):btn('wish','● Wishlist',key,!!busy)}
-    ${btn('seen',(response==='seen'?'✓ ':'')+'Already experienced',key,disabled||response==='seen')}
-    ${btn('skip',(response==='skip'?'✓ ':'')+'Not for me',key,disabled||response==='skip')}
-    ${response?btn('undo','Undo feedback',key,disabled):''}
-   </div>
+   ${actions(e,x)}
   </article>`;
  }).join('')}</div></div>`;
 }
@@ -62,7 +67,7 @@ function picks(){
  if(!owner)message='登录后可查看周刊服务状态。审美画像可在本机生成。';
  else if(!online)message=busy?'正在读取周刊…':'周刊服务尚未连接。下方仍可查看本机的审美画像。';
  else if(!state.enabled)message='个性化推荐已关闭。可在 Settings → Discovery 中启用。';
- else if(!db.entries.length)message='请先添加并同步一条作品记录。';
+ else if(!db.entries.some(coreEntry))message='请先添加并同步一条作品记录。';
  else if(!cloudReady||syncMeta.dirty)message='请先在 Settings 确认档案已同步。';
  const generate=!current()&&!message;
  return `${message?`<p>${esc(message)}</p>`:''}
@@ -80,35 +85,49 @@ function settings(){
  <p>最近分析 · ${profile?esc(new Date(profile.at).toLocaleString()):'—'} ${btn('analyse','Reanalyse','',!!busy||!profile)}</p>
  ${btn('clear','清除推荐历史及反馈','',disabled||!state.editions.length)}<p>Open Library · Apple Music · This product uses the TMDB API but is not endorsed or certified by TMDB.</p>`;
 }
-function paint(){
+function paint(feedbackOnly=false){
  const root=$('#discoveryRoot'),preferences=$('#discoverySettings'),home=$('#weeklyPreview');
  if(root||preferences){
   const feedback=JSON.stringify(state.feedback);
   if(db.entries!==lastEntries||lastFeedback!==feedback){
    lastEntries=db.entries;lastFeedback=feedback;
-   profile=analyse(db.entries,state.feedback);
+   profile=analyse(db.entries.filter(coreEntry),state.feedback);
   }
   const notice=`<div class="discovery-status" role="status">${esc(busy||error)}
     ${error&&!busy&&owner?btn('refresh','Refresh'):''}</div>`;
-  if(root)root.innerHTML=notice+headings.map((h,i)=>`<section class="discovery-section">
+  const sectionsMarkup=()=>headings.map((h,i)=>`<section class="discovery-section">
     <div class="discovery-heading"><i>0${i+1}</i><h3>${h}</h3></div>${[picks,dna,past][i]()}</section>`).join('');
+  if(root&&feedbackOnly&&root.querySelectorAll('.pick-actions').length===3){
+   const issue=state.editions.find(e=>e.week===chosen)||current()||state.editions[0];
+   root.querySelector('.discovery-status').outerHTML=notice;
+   root.querySelectorAll('.pick-actions').forEach((node,i)=>node.outerHTML=actions(issue,issue.picks[i]));
+   const dnaSection=root.querySelectorAll('.discovery-section')[1];
+   dnaSection.innerHTML=dnaSection.querySelector('.discovery-heading').outerHTML+dna();
+   root.yoinMarkup=sectionsMarkup();
+  }else if(root){
+   const markup=sectionsMarkup();
+   if(root.yoinMarkup!==markup){root.innerHTML=notice+markup;root.yoinMarkup=markup}
+   else root.querySelector('.discovery-status').outerHTML=notice;
+  }
   if(preferences)preferences.innerHTML=notice+settings();
  }
  if(home){
   const e=current();
   home.hidden=!e||!state.enabled;
-  home.innerHTML=home.hidden?'':`<small>Editor’s Picks · ${issueName(e)}</small>
+  const markup=home.hidden?'':`<small>Editor’s Picks · ${issueName(e)}</small>
    <div class="preview-trio">${e.picks.map(x=>`<div>${cover(x)}<small>${kinds[x.cat]}</small>
    <strong>${esc(x.title)}</strong><span>${esc(x.creator)}</span></div>`).join('')}</div>
    ${btn('explore','Explore this edition →',e.week)}`;
+  if(home.yoinMarkup!==markup){home.yoinMarkup=markup;home.innerHTML=markup}
  }
 }
 function reset(){
+ priorFeedback.clear();
  owner=account();state=empty();online=false;busy=error=chosen=year='';lastRead=lastManual=retry=0;
  profile=lastEntries=null;request++;
 }
 function canGenerate(){
- return online&&state.enabled&&cloudReady&&!syncMeta.dirty&&db.entries.length&&!current()&&Date.now()>=retry;
+ return online&&state.enabled&&cloudReady&&!syncMeta.dirty&&db.entries.some(coreEntry)&&!current()&&Date.now()>=retry;
 }
 function valid(data){
  return Array.isArray(data?.editions)&&Array.isArray(data.feedback)&&data.editions.every(e=>
@@ -117,9 +136,14 @@ function valid(data){
 }
 async function call(action,fields={}){
  if(!owner||busy||owner!==account())return;
- const id=++request;
+ const id=++request,feedback=action==='feedback';
+ const key=fields.week+'|'+fields.cat;
+ const before=feedback&&state.feedback.find(f=>f.week===fields.week&&f.cat===fields.cat)?.choice;
+ const undo=feedback&&fields.choice==='undo';
+ if(undo&&before&&priorFeedback.get(key)?.to===before)fields.choice=priorFeedback.get(key).from||'undo';
+ let patch=feedback;
  busy=action==='generate'?'正在核对作品并编排本周精选…':action==='state'?'正在读取周刊…':'正在保存…';
- error='';paint();
+ error='';if(action!=='state'||!online)paint(patch);
  try{
   if(cloudBusy)throw Error('sync');
   await refreshSession();
@@ -132,10 +156,16 @@ async function call(action,fields={}){
   const data=await res.json().catch(()=>null);
   if(id!==request||account()!==owner)return;
   if(!res.ok||!valid(data))throw Error(res.status===404?'offline':data?.error||'failed');
+  if(feedback){
+   const after=data.feedback.find(f=>f.week===fields.week&&f.cat===fields.cat)?.choice;
+   if(after!==(fields.choice==='undo'?undefined:fields.choice))throw Error('feedback');
+   if(undo)priorFeedback.delete(key);else priorFeedback.set(key,{from:before,to:after});
+   patch=JSON.stringify(data.editions)===JSON.stringify(state.editions);
+  }else if(action!=='state'||JSON.stringify(data.feedback)!==JSON.stringify(state.feedback))priorFeedback.clear();
   state=data;online=true;lastRead=Date.now();
   if(action==='generate'||action==='clear')chosen='';
   if(action==='clear'){year='';retry=0;lastEntries=null}
-  if(data.profile&&data.version===cloudVersion&&!syncMeta.dirty&&cloudReady){
+  if(data.profile&&db.entries.every(coreEntry)&&data.version===cloudVersion&&!syncMeta.dirty&&cloudReady){
    profile=data.profile;lastEntries=db.entries;lastFeedback=JSON.stringify(data.feedback);
   }
  }catch(e){
@@ -146,7 +176,7 @@ async function call(action,fields={}){
   if(action==='state')lastRead=Date.now();
   return;
  }finally{
-  if(id===request){busy='';paint()}
+  if(id===request){busy='';paint(patch)}
  }
  if(action==='state'&&state.editions.length&&!state.attempted&&canGenerate())void call('generate',{auto:true});
 }
@@ -167,7 +197,7 @@ function reanalyse(){
  if(Date.now()-last<600000){error='每 10 分钟可手动分析一次。';paint();return}
  lastManual=Date.now();
  try{localStorage.setItem(key,lastManual)}catch{}
- profile=analyse(db.entries,state.feedback);error='本机画像已更新。';paint();
+ profile=analyse(db.entries.filter(coreEntry),state.feedback);error='本机画像已更新。';paint();
  if(online&&state.enabled&&cloudReady&&!syncMeta.dirty)void call('analyse');
 }
 document.addEventListener('change',e=>{
@@ -210,8 +240,13 @@ document.addEventListener('click',e=>{
  }else if(['seen','skip','undo'].includes(action))void call('feedback',{week,cat,choice:action});
 });
 window.discovery={mount,match,sameWork,account};
-window.addEventListener('focus',()=>mount(true));
-window.addEventListener('online',()=>mount(true));
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)mount()});
+let resumeTimer;
+function resume(){
+ clearTimeout(resumeTimer);
+ if(!document.hidden)resumeTimer=setTimeout(()=>{if(!document.hidden)mount(!online)},500);
+}
+window.addEventListener('focus',resume);
+window.addEventListener('online',resume);
+document.addEventListener('visibilitychange',resume);
 setInterval(()=>{if(!document.hidden&&lastWeek!==shanghaiWeek().week)mount()},60000);
 mount();

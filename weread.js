@@ -166,13 +166,20 @@ function paint(){
   const m=model();
   const offset=room.querySelector('.wr-preview')?.scrollLeft;
   const info=!provider&&connected()?`<p role="status">上次微信读书同步（北京时间） ${synced(state.synced)}<br>${esc(phone?.summary()||'')} · ${button('mobile-read','刷新副本')}</p>`:'';
-  room.innerHTML=info+current(m.archive,m)+shelf()+'<div role="status">'+esc(message)+'</div><header><h3>The Collection</h3><small>'+(connected()?'03':'02')+' / Books</small></header>';
+  const roomHTML=current(m.archive,m)+shelf()+'<div role="status">'+esc(message)+'</div><header><h3>The Collection</h3><small>'+(connected()?'03':'02')+' / Books</small></header>';
+  if(room.yoinMarkup===roomHTML){
+   const previous=room.querySelector(':scope > .wr-sync-info');
+   if(previous)previous.innerHTML=info;
+   return;
+  }
+  room.yoinMarkup=roomHTML;
+  room.innerHTML='<div class="wr-sync-info">'+info+'</div>'+roomHTML;
   if(offset&&room.querySelector('.wr-preview'))room.querySelector('.wr-preview').scrollLeft=offset;
   const search=room.querySelector('#wrSearch');
   if(search)search.oninput=()=>{
    query=search.value;expanded=true;
    const template=document.createElement('template');
-   template.innerHTML=shelf();
+   room.yoinMarkup=null;template.innerHTML=shelf();
    room.querySelector('.wr-grid').replaceWith(template.content.querySelector('.wr-grid'));
    room.querySelector('.wr-all')?.remove();
    room.querySelector('.wr-shelf').append(template.content.querySelector('.wr-all'));
@@ -270,9 +277,11 @@ function mount(){
    update:data=>{
     if(owner!==id||phone!==active)return;
     if(data!==undefined&&!provider){
-     state=data?{...data,owner:id,connected:true,enabled:false}:empty();
+     const next=data?{...data,owner:id,connected:true,enabled:false}:empty();
+     const changed=JSON.stringify(state)!==JSON.stringify(next);
+     state=next;
      if(!data&&$('#modal .wr'))closeModal();
-     if(['books','index','issues','calendar'].includes(view)){
+     if(changed&&['books','index','issues','calendar'].includes(view)){
       const y=scrollY;render();window.scrollTo(0,y);return;
      }
     }
